@@ -159,6 +159,8 @@ new NpcCreator("Elite", position)
 | `TalentPresetModule`    | Grants talents.                                                        |
 | `FlowPresetModule`      | Configures AI behaviour/spell preset. `With(readableId, slot)` fills one slot: combat graphs cast by slot (net `Skill_07`, throwing knives `Skill_06`). |
 | `AlignmentModule`       | Sets faction/alignment (used by `IsPlayerFriendly`).                   |
+| `LootModule`            | `With(readableId, amount)` gives the NPC a stack to carry, which its body yields when looted. Equips nothing. |
+| `CanDieModule`          | Whether the NPC dies or only gets knocked out, whatever its alignment. A knocked-out NPC outside a brawl cannot be looted. |
 | `RoutineModule`         | Gives the NPC a waypoint routine (see [Routines](./routines.md)).      |
 | `DialogueModule`        | Attaches a dialogue tree (see [Dialogues](./dialogues.md)).            |
 | `TeacherModule`         | Makes the NPC a trainer.                                               |
@@ -238,6 +240,10 @@ The dagger loadout builds a sword bandit: an NPC fighting with a dagger can circ
 Random never picks it.
 A bandit's spawn point is its only routine place: it waits there until an enemy comes within its aggro range.
 Pass a group to `EnemyAccess.MakeAggressiveGroup` to have them notice the player from further away and fight together.
+
+`CreateThiefLazy(name, position, escapeTo, lootId, lootAmount, difficulty = Easy)` builds a sword bandit that does not
+attack. It runs to `escapeTo` and waits there, carrying the loot. Attacked, it fights back, and killed it yields the loot.
+In co-op every machine builds the same thief, escape point and loot included.
 
 ### `ActorSpawnAccess` (static)
 

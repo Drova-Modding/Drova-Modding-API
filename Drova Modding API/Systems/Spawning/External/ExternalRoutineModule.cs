@@ -1,5 +1,7 @@
+using Drova_Modding_API.Systems.Editor;
 using Drova_Modding_API.Access;
 using Drova_Modding_API.Converters;
+using Drova_Modding_API.Systems.Quests;
 using Drova_Modding_API.Systems.Routines.Store;
 using Drova_Modding_API.Systems.Spawning.Modules;
 using MelonLoader;
@@ -28,6 +30,8 @@ namespace Drova_Modding_API.Systems.Spawning
         private static RoutinePointVisualizer? _visualizer;
         private bool _changedFromUpdate;
         private string? _graphHint;
+        private int _target = -1;
+        private static readonly string[] TimeNames = Enum.GetNames<Il2CppDrova.Routine.RoutineState>();
         
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -44,7 +48,7 @@ namespace Drova_Modding_API.Systems.Spawning
         {
             SyncUiState(payload);
             FindOrCreateVisualizer();
-            if (_visualizer != null) _visualizer.SetPoints(_cachedState.Points, true);
+            if (_visualizer != null) _visualizer.SetPoints([.. _cachedState.Points, .. _cachedState.Places.SelectMany(place => place.Points)], true);
             
             bool modeChanged = false;
 
@@ -92,6 +96,11 @@ namespace Drova_Modding_API.Systems.Spawning
             }
 
             GUILayout.Space(8f);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Used at", GUILayout.Width(60f));
+            modeChanged |= DrawTimes(_cachedState.Times);
+            GUILayout.EndHorizontal();
+            GUILayout.Label("No time ticked = every time of day that no other place without a condition names.", GetHintLabelStyle());
             GUILayout.Label($"Routine Points ({_cachedState.Points.Count})");
             GUILayout.Label("(Cyan circles show points on screen)", GetHintLabelStyle());
 
@@ -124,6 +133,8 @@ namespace Drova_Modding_API.Systems.Spawning
                 GUILayout.Label("No routine points added yet.");
             }
 
+            modeChanged |= DrawPlaces();
+
             if (modeChanged)
             {
                 _serializedPayload = JsonSerializer.Serialize(_cachedState, JsonOptions);
@@ -132,6 +143,101 @@ namespace Drova_Modding_API.Systems.Spawning
 
             return _serializedPayload;
         }
+
+        /// <summary>
+        /// The further places: each with its times of day, priority, one condition and points. New points go to the
+        /// place chosen with "Add points here", or to the everyday routine above.
+        /// </summary>
+        private bool DrawPlaces()
+        {
+            bool changed = false;
+            GUILayout.Space(8f);
+            GUILayout.Label($"Further places ({_cachedState.Places.Count}): a night post, or a place used only while a quest runs");
+            GUILayout.Label("The place with the highest priority that may run wins. The everyday routine has priority 0.", GetHintLabelStyle());
+
+            for (int i = 0; i < _cachedState.Places.Count; i++)
+            {
+                RoutinePlaceOverride place = _cachedState.Places[i];
+                place.Times ??= [];
+                place.Conditions ??= [];
+                GVarCondition condition = place.Conditions.Count > 0 ? place.Conditions[0] : new GVarCondition { Value = string.Empty };
+
+                GUILayout.BeginVertical("box");
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"Place {i + 1}", GUILayout.Width(60f));
+                changed |= DrawTimes(place.Times);
+                GUILayout.EndHorizontal();
+
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Priority", GUILayout.Width(60f));
+                string priority = GUILayout.TextField(place.Priority.ToString(), GUILayout.Width(50f));
+                int parsed = int.TryParse(priority, out int value) ? value : 0;
+                GUILayout.Label("Only while", GUILayout.Width(70f));
+                string list = GUILayout.TextField(condition.GVarList, GUILayout.Width(170f));
+                string variable = GUILayout.TextField(condition.Var, GUILayout.Width(110f));
+                GUILayout.Label("=", GUILayout.Width(12f));
+                string expected = GUILayout.TextField(condition.Value, GUILayout.Width(110f));
+                GUILayout.EndHorizontal();
+                if (parsed != place.Priority || list != condition.GVarList || variable != condition.Var || expected != condition.Value)
+                {
+                    place.Priority = parsed;
+                    condition.GVarList = list;
+                    condition.Var = variable;
+                    condition.Value = expected;
+                    place.Conditions.Clear();
+                    if (list.Length > 0 || variable.Length > 0 || expected.Length > 0) place.Conditions.Add(condition);
+                    changed = true;
+                }
+
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(place.Points.Count == 0 ? "No points yet." : string.Join("  ", place.Points.Select(point => $"({point.x:F0}, {point.y:F0})")), GUILayout.ExpandWidth(true));
+                if (GUILayout.Button(_target == i ? "> Adding points here" : "Add points here", GUILayout.Width(150f))) _target = _target == i ? -1 : i;
+                if (GUILayout.Button("Clear", GUILayout.Width(50f)))
+                {
+                    place.Points.Clear();
+                    changed = true;
+                }
+                bool remove = GUILayout.Button("X", GUILayout.Width(30f));
+                GUILayout.EndHorizontal();
+                GUILayout.EndVertical();
+
+                if (remove)
+                {
+                    _cachedState.Places.RemoveAt(i);
+                    _target = -1;
+                    return true;
+                }
+            }
+
+            if (GUILayout.Button("Add place", GUILayout.Width(120f)))
+            {
+                _cachedState.Places.Add(new RoutinePlaceOverride());
+                _target = _cachedState.Places.Count - 1;
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        private static bool DrawTimes(List<string> times)
+        {
+            bool changed = false;
+            foreach (string time in TimeNames)
+            {
+                bool was = times.Contains(time);
+                bool now = GUILayout.Toggle(was, time);
+                if (now == was) continue;
+
+                if (now) times.Add(time);
+                else times.Remove(time);
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        private List<Vector2> TargetPoints()
+            => _target >= 0 && _target < _cachedState.Places.Count ? _cachedState.Places[_target].Points : _cachedState.Points;
 
         private void DrawManualMode()
         {
@@ -148,7 +254,7 @@ namespace Drova_Modding_API.Systems.Spawning
                 if (float.TryParse(_manualPointXInput, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x) &&
                     float.TryParse(_manualPointYInput, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y))
                 {
-                    _cachedState.Points.Add(new Vector2(x, y));
+                    TargetPoints().Add(new Vector2(x, y));
                     _manualPointXInput = "0";
                     _manualPointYInput = "0";
                     _serializedPayload = JsonSerializer.Serialize(_cachedState, JsonOptions);
@@ -194,13 +300,13 @@ namespace Drova_Modding_API.Systems.Spawning
             if (!_freecamActive || _editorMode != RoutineEditorMode.FreecamClick)
                 return;
 
-            if (!Input.GetMouseButtonDown(0))
+            if (!EditorInput.GetMouseButtonDown(0))
                 return;
 
             if (!TryGetMouseWorldPosition(out Vector2 worldPosition))
                 return;
 
-            _cachedState.Points.Add(worldPosition);
+            TargetPoints().Add(worldPosition);
             _serializedPayload = JsonSerializer.Serialize(_cachedState, JsonOptions);
             _lastPayload = _serializedPayload;
             _changedFromUpdate = true;
@@ -214,7 +320,7 @@ namespace Drova_Modding_API.Systems.Spawning
             if (camera == null)
                 return false;
 
-            Ray ray = camera.ScreenPointToRay(Input.mousePosition);
+            Ray ray = camera.ScreenPointToRay(EditorInput.MousePosition);
             Plane worldPlane = new(Vector3.forward, Vector3.zero);
             if (!worldPlane.Raycast(ray, out float enter))
                 return false;
@@ -255,14 +361,25 @@ namespace Drova_Modding_API.Systems.Spawning
         public void ApplyToCreator(NpcCreator creator, string? payload)
         {
             RoutineEditorState state = Parse(payload);
-            if (state.Points.Count == 0)
+            state.Places.RemoveAll(place => place.Points.Count == 0);
+            if (state.Points.Count == 0 && state.Places.Count == 0)
             {
                 if (!string.IsNullOrWhiteSpace(state.GraphId))
                     MelonLogger.Warning($"[Routines] routine graph '{state.GraphId}' of an NPC placement is ignored because its routine has no points. Add at least one point.");
                 return;
             }
 
-            creator.WithModule(new RoutineModule().With([.. state.Points]).WithGraph(state.GraphId));
+            RoutineModule module = new RoutineModule().WithGraph(state.GraphId);
+            if (state.Points.Count > 0) module.WithPlace(new RoutinePlaceOverride { Points = state.Points, Times = state.Times.Count == 0 ? null : state.Times });
+
+            foreach (RoutinePlaceOverride place in state.Places)
+            {
+                place.Conditions?.RemoveAll(condition => string.IsNullOrWhiteSpace(condition.GVarList) || string.IsNullOrWhiteSpace(condition.Var));
+                if (place.Times is { Count: 0 }) place.Times = null;
+                module.WithPlace(place);
+            }
+
+            creator.WithModule(module);
         }
 
         private static RoutineEditorState Parse(string? payload)
@@ -274,6 +391,13 @@ namespace Drova_Modding_API.Systems.Spawning
             {
                 RoutineEditorState state = JsonSerializer.Deserialize<RoutineEditorState>(payload, JsonOptions) ?? new RoutineEditorState();
                 state.Points ??= [];
+                state.Places ??= [];
+                state.Times ??= [];
+                foreach (RoutinePlaceOverride place in state.Places)
+                {
+                    place.Points ??= [];
+                }
+
                 return state;
             }
             catch (Exception e)
@@ -335,6 +459,10 @@ namespace Drova_Modding_API.Systems.Spawning
             public List<Vector2> Points { get; set; } = [];
 
             public string? GraphId { get; set; }
+
+            public List<string> Times { get; set; } = [];
+
+            public List<RoutinePlaceOverride> Places { get; set; } = [];
         }
     }
 }

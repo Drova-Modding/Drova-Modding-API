@@ -193,6 +193,7 @@ namespace Drova_Modding_API.Systems.Items
             }
 
             WriteKnownItems(folder);
+            Spawning.ReadableIdModuleSupport.InvalidateCache();
             MelonLogger.Msg($"[Items] {ItemsById.Count} custom item(s) from '{folder}'.");
         }
 

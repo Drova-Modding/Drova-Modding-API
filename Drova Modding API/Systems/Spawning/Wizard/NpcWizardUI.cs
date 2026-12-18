@@ -119,7 +119,7 @@ namespace Drova_Modding_API.Systems.Spawning
                 return;
 
             // Clicks on the wizard window must not also register as world points.
-            Vector2 mouseScreenPos = Input.mousePosition;
+            Vector2 mouseScreenPos = EditorInput.MousePosition;
             Vector2 guiMousePos = new(mouseScreenPos.x, Screen.height - mouseScreenPos.y);
             if (_windowLayout.MainWindowRect.Contains(guiMousePos))
                 return;

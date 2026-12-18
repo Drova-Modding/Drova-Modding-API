@@ -8,8 +8,8 @@
         <IsPackable>false</IsPackable>
         <!-- Binding identity baked into every mod ever compiled against the API. Frozen; bump Version instead. -->
         <AssemblyVersion>1.0.0.0</AssemblyVersion>
-        <Version>0.9.3</Version>
-        <FileVersion>0.9.3.0</FileVersion>
+        <Version>0.10.0</Version>
+        <FileVersion>0.10.0.0</FileVersion>
         <NeutralLanguage>en-US</NeutralLanguage>
         <AssemblyName>Drova_Modding_API</AssemblyName>
     </PropertyGroup>
@@ -47,6 +47,9 @@
         </Reference>
         <Reference Include="Il2CppFileHandling">
             <HintPath>C:\Program Files (x86)\Steam\steamapps\common\Drova - Forsaken Kin\MelonLoader\Il2CppAssemblies\Il2CppFileHandling.dll</HintPath>
+        </Reference>
+        <Reference Include="Il2CppJ2DCore">
+            <HintPath>C:\Program Files (x86)\Steam\steamapps\common\Drova - Forsaken Kin\MelonLoader\Il2CppAssemblies\Il2CppJ2DCore.dll</HintPath>
         </Reference>
         <Reference Include="Il2CppGalaxyCSharp">
             <HintPath>C:\Program Files (x86)\Steam\steamapps\common\Drova - Forsaken Kin\MelonLoader\Il2CppAssemblies\Il2CppGalaxyCSharp.dll</HintPath>
@@ -454,6 +457,7 @@
         <Compile Include="Access\RegionAccess.cs"/>
         <Compile Include="Access\SceneStreamAccess.cs"/>
         <Compile Include="Access\TeleporterAccess.cs"/>
+        <Compile Include="Access\WorldIndexAccess.cs"/>
         <Compile Include="Access\WindowContentAccess.cs"/>
         <Compile Include="Hooking.cs"/>
         <Compile Include="Systems\Rendering\SpriteOverlay.cs"/>
@@ -515,6 +519,7 @@
         <Compile Include="Systems\Dialogues\Store\DialogueStore.cs" />
         <Compile Include="Systems\Dialogues\Store\GraphStore.cs" />
         <Compile Include="Systems\Editor\EditorManager.cs" />
+        <Compile Include="Systems\Editor\EditorInput.cs" />
         <Compile Include="Systems\Editor\NpcMouseRaycast.cs" />
         <Compile Include="Systems\GlobalVars\CustomGVarStore.cs" />
         <Compile Include="Systems\GlobalVars\GBoolReference.cs" />
@@ -574,6 +579,8 @@
         <Compile Include="Systems\Spawning\ModuleContext.cs" />
         <Compile Include="Systems\Spawning\Modules\DialogueModule.cs" />
         <Compile Include="Systems\Spawning\Modules\AlignmentModule.cs" />
+        <Compile Include="Systems\Spawning\Modules\CanDieModule.cs" />
+        <Compile Include="Systems\Spawning\Modules\LootModule.cs" />
         <Compile Include="Systems\Spawning\Modules\CombatTreeModule.cs" />
         <Compile Include="Systems\Spawning\Modules\CosmeticsPresetModule.cs" />
         <Compile Include="Systems\Spawning\Modules\CustomStatsModule.cs" />
@@ -594,6 +601,10 @@
         <Compile Include="Systems\Items\CustomItemSystem.cs" />
         <Compile Include="Systems\MapEditor\MapPrefabCatalog.g.cs" />
         <Compile Include="Systems\MapEditor\MapScenePropCatalog.g.cs" />
+        <EmbeddedResource Include="Systems\World\WorldIndex.tsv.gz" LogicalName="WorldIndex.tsv.gz" />
+        <Compile Include="Systems\World\WorldItemStack.cs" />
+        <Compile Include="Systems\World\WorldObject.cs" />
+        <Compile Include="Systems\World\WorldObjectKind.cs" />
         <Compile Include="Systems\MapEditor\MapPrefabCatalog.cs" />
         <Compile Include="Systems\MapEditor\MapObjectDefinition.cs" />
         <Compile Include="Systems\MapEditor\MapLayoutFile.cs" />
@@ -671,6 +682,8 @@
     <ItemGroup Condition="'$(Configuration)'=='Debug'">
         <Compile Include="Systems\Networking\Diagnostics\NetworkStatsView.cs" />
         <Compile Include="Systems\Debugging\NearbyDumper.cs" />
+        <Compile Include="Systems\Debugging\PackPlacementTest.cs" />
+        <Compile Include="Systems\Debugging\WorldIndexDump.cs" />
         <Compile Include="Systems\Testing\TestAgent.cs"/>
         <Compile Include="Systems\Testing\TestAgent.Actions.cs"/>
         <Compile Include="Systems\Editor\EditorUI.cs" />
@@ -679,6 +692,7 @@
         <Compile Include="Systems\ModdingUI\MainMenuModdingUI.cs" />
         <Compile Include="Systems\ModdingUI\BuiltInModdingTools.cs" />
         <Compile Include="Systems\MapEditor\MapEditorWindow.cs" />
+        <Compile Include="Systems\Spawning\External\CreaturePlacerWindow.cs" />
         <Compile Include="Systems\Testing\TestGuiInput.cs" />
         <Compile Include="Systems\GlobalVars\GlobalVarInspectorSystem.cs" />
         <Compile Include="Systems\GlobalVars\GlobalVarInspectorSystem.ReadView.cs" />

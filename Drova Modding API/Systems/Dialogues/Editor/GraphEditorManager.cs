@@ -150,6 +150,13 @@ namespace Drova_Modding_API.Systems.Dialogues.Editor
 
         private bool _isFirstDraw = true;
 
+        /// <summary>
+        /// Repaints left until a freshly opened graph is untangled once. Until then every node is drawn, also those
+        /// outside the view, because a node only knows its size after it was drawn.
+        /// </summary>
+        private int _untangleIn;
+        private const int UntangleAfterRepaints = 3;
+
         private readonly LocalizedString[] _contextMenuOptions = [new("Modding_API/GraphEditor", "Create"), new("Modding_API/GraphEditor", "Delete"), new("Modding_API/GraphEditor", "Duplicate"), new("Modding_API/GraphEditor", "Connect"), new("Modding_API/GraphEditor", "MainNode")];
 
         private readonly Dictionary<string, DrawNodeEditor> _drawNodeEditors = [];
@@ -220,9 +227,9 @@ namespace Drova_Modding_API.Systems.Dialogues.Editor
 
         internal void Update()
         {
-            if (Input.GetMouseButtonDown(1))
+            if (EditorInput.GetMouseButtonDown(1))
             {
-                Vector2 guiMousePosition = Input.mousePosition;
+                Vector2 guiMousePosition = EditorInput.MousePosition;
                 guiMousePosition.y = Screen.height - guiMousePosition.y;
 
                 DrawNodeEditor? nodeUnderCursor = FindNodeAt((guiMousePosition - _panOffset) / _scaleFactor);
@@ -237,9 +244,9 @@ namespace Drova_Modding_API.Systems.Dialogues.Editor
             {
                 EndActiveAction();
             }
-            if (Input.GetMouseButtonDown(0))
+            if (EditorInput.GetMouseButtonDown(0))
             {
-                Vector2 mousePosition = Input.mousePosition;
+                Vector2 mousePosition = EditorInput.MousePosition;
                 mousePosition.y = Screen.height - mousePosition.y;
                 if (!IsPointInRect(mousePosition, _rect))
                 {
@@ -261,6 +268,7 @@ namespace Drova_Modding_API.Systems.Dialogues.Editor
             if (_isFirstDraw)
             {
                 _isFirstDraw = false;
+                _untangleIn = UntangleAfterRepaints;
                 _drawOrder.Clear();
                 _drawOrder.AddRange(_drawNodeEditors.Values);
                 foreach (DrawNodeEditor editor in _drawOrder)
@@ -312,6 +320,15 @@ namespace Drova_Modding_API.Systems.Dialogues.Editor
                 Screen.width / _scaleFactor,
                 Screen.height / _scaleFactor
             );
+
+            if (_untangleIn > 0)
+            {
+                visibleArea = new Rect(-1e6f, -1e6f, 2e6f, 2e6f);
+                if (Event.current.type == EventType.Repaint && --_untangleIn == 0)
+                {
+                    ResolveOverlaps();
+                }
+            }
 
             GUI.matrix = Matrix4x4.TRS(_panOffset, Quaternion.identity, new Vector3(1 * _scaleFactor, 1 * _scaleFactor, 1));
 

@@ -94,8 +94,8 @@ namespace Drova_Modding_API.Systems.Routines.Editor
                 return;
             }
 
-            Vector2 guiMouse = new(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-            if (!Input.GetMouseButtonDown(0) || _windowRect.Contains(guiMouse)) return;
+            Vector2 guiMouse = new(EditorInput.MousePosition.x, Screen.height - EditorInput.MousePosition.y);
+            if (!EditorInput.GetMouseButtonDown(0) || _windowRect.Contains(guiMouse)) return;
             if (!ExternalRoutineModule.TryGetMouseWorldPosition(out Vector2 world)) return;
 
             SetPointPosition(_pickEdit, _pickIndex, world);

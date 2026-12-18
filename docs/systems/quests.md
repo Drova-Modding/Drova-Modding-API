@@ -99,6 +99,15 @@ Open the NPC's dialogue tree in the dialogue editor, add a choice to its hub (wi
 `GQuestStateConditionTask` so it disappears once the quest is done), and save under the tree's own
 name. Return to the hub with a `DS_HubJumpNode`, as vanilla trees do.
 
+### Place a creature in the world
+
+In a `Debug` build, open **Modding Tools → Creature Placer**: search the creature, click it, then click in
+the world. Each click places one and writes it to `CreaturePlacement/<mod file>.json`; **Delete** takes one
+out again. The placed creature keeps its guid, so once killed it stays dead in that save.
+
+By hand, add an entry to the file (see the example above) and press **Reload Content**, or call
+`ExternalCreaturePlacementSystem.Place(definition, modFile)` / `Remove(id)` from code.
+
 ### Place an item in the world
 
 `ItemPlacement/<mod>.json`:

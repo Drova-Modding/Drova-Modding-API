@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Drova_Modding_API.Access;
 using Drova_Modding_API.Converters;
+using Drova_Modding_API.Systems.Quests;
 using Il2CppDrova;
 using Il2CppDrova.Routine;
 using MelonLoader;
@@ -149,6 +150,27 @@ namespace Drova_Modding_API.Systems.Routines.Store
         /// Where the NPC appears after <see cref="Gate"/>.
         /// </summary>
         public Vector2? GateTarget { get; set; }
+
+        /// <summary>
+        /// Times of day the place is used at: <c>EarlyMorning</c>, <c>Morning</c>, <c>Noon</c>, <c>Afternoon</c>,
+        /// <c>Evening</c>, <c>Night</c>. Empty means the whole day.
+        /// </summary>
+        public List<string>? Times { get; set; }
+
+        /// <summary>
+        /// Of the places an NPC may use right now, the one with the highest priority runs. Everyday places have 0.
+        /// </summary>
+        public int Priority { get; set; }
+
+        /// <summary>
+        /// Whether the NPC runs to the points instead of walking.
+        /// </summary>
+        public bool Running { get; set; }
+
+        /// <summary>
+        /// Game variables that must all hold for the place to be used, such as a quest being in progress.
+        /// </summary>
+        public List<GVarCondition>? Conditions { get; set; }
 
         /// <summary>
         /// Fields in the file that this version does not know, usually a typo. Reported when the file loads.
@@ -437,18 +459,8 @@ namespace Drova_Modding_API.Systems.Routines.Store
                     return;
                 }
 
-                foreach (RoutinePlaceOverride placeOverride in routineOverride.Places)
+                foreach (DefaultRoutinePlace created in RoutineSystem.CreateRoutinePlaces(null, entityInfo, routineOverride.Places))
                 {
-                    if (placeOverride.Points.Count == 0) continue;
-
-                    DefaultRoutinePlace? created = RoutineSystem.CreateRoutinePlace(null, entityInfo, [.. placeOverride.Points]);
-                    if (created == null) continue;
-
-                    if (placeOverride.Gate is { } gate && placeOverride.GateTarget is { } target)
-                    {
-                        RoutineSystem.AddGatePoint(created, gate, target);
-                    }
-
                     if (!string.IsNullOrEmpty(routineOverride.ActorGuid))
                     {
                         created.SetEntityFromGuid(routineOverride.ActorGuid!);

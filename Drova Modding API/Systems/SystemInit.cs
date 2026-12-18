@@ -48,6 +48,8 @@ namespace Drova_Modding_API.Systems
             TalentContainerDatabase.Init();
 #if DEBUG
             Debugging.NearbyDumper.Register();
+            Debugging.PackPlacementTest.Register();
+            Debugging.WorldIndexDump.Register();
 #endif
             PlayerAccess.StartWaitForPlayerCoroutine();
             SaveGameSystem.AfterSaveGameLoaded -= OnSaveGameSystemOnAfterSaveGameLoaded;
@@ -68,7 +70,7 @@ namespace Drova_Modding_API.Systems
             GameObject moddingAPIAiLogicSystemRoot = new("ModdingAPI_AILogic");
             SceneManager.MoveGameObjectToScene(moddingAPIAiLogicSystemRoot, scene);
             RoutineSystem.RoutineRoot = moddingAPIAiLogicSystemRoot;
-            RoutineSystem.GateTargets.Clear();
+            RoutineSystem.Reset();
             BehaviourTreeStore.PatchAllSavedBehaviourTrees();
             RoutineGraphAccess.OnWorldLoaded();
             RoutineOverrideStore.ApplyPlaces();

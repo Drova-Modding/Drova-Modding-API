@@ -113,13 +113,14 @@ namespace Drova_Modding_API.Systems.Spawning
         /// <summary>
         /// Creates a GUID-only <see cref="EntityInfo"/> marked <see cref="HideFlags.HideAndDontSave"/>, since until an NPC
         /// spawns only managed references hold it and <c>Resources.UnloadUnusedAssets</c> would unload it.
+        /// Without a name it is named after its GUID: the game files routine places under the entity's name, so two
+        /// unnamed NPCs would share their routines.
         /// </summary>
         private static EntityInfo CreateBare(string guid, string? name = null)
         {
             EntityInfo entityInfo = EntityInfo.CreateUndefined();
             entityInfo._guid = guid;
-            if (!string.IsNullOrWhiteSpace(name))
-                entityInfo.name = name;
+            entityInfo.name = string.IsNullOrWhiteSpace(name) ? guid : name;
             entityInfo.hideFlags = HideFlags.HideAndDontSave;
             return entityInfo;
         }
