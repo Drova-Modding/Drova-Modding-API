@@ -123,6 +123,8 @@ namespace Drova_Modding_API.Systems.Testing
             string? value = LaunchProfile.ReadArgument("--agent-port");
             if (value == null || !int.TryParse(value, out int port) || port <= 0 || port > 65535) return;
 
+            Editor.EditorInput.Scripted = true;
+
             // A scripted walk goes in where a held key would. Setting the direction from outside leaves the player standing.
             Hooking.TryPrefix(harmony, typeof(Il2CppDrova.InputModules.PlayerInput_Movement), "UpdateInput",
                 typeof(TestAgent), nameof(MovementInputPrefix));
@@ -216,6 +218,11 @@ namespace Drova_Modding_API.Systems.Testing
             }
 
             HoldRealInput();
+            KeepCursorFree();
+            foreach (GameObject held in HeldOff)
+            {
+                if (held != null && held.activeSelf) held.SetActive(false);
+            }
             TickWalk();
             TickSkip();
             TickActions();
@@ -460,8 +467,54 @@ namespace Drova_Modding_API.Systems.Testing
                     Editor.EditorManager.TriggerNpcSelected(ResolveActor(Arg(parts, 1)));
                     return "selected";
 
-                // "setactive <GameObject name> 0|1": switches every object of that exact name on or off. It keeps the game's
-                // cursor sprite or a debug label out of a recording.
+                // "emouse <x> <y> [0|1|2]": the mouse of the editors' world and graph clicks (EditorInput), at a GUI position
+                // from the top left. With a button it is pressed there on the next frame. "gui" feeds the IMGUI windows.
+                case "emouse":
+                    Editor.EditorInput.Move(new Vector2(Float(parts, 1), Float(parts, 2)));
+                    if (parts.Length > 3) Editor.EditorInput.Press(Int(parts, 3));
+                    return "mouse at " + Arg(parts, 1) + "," + Arg(parts, 2);
+
+                // "renderers <x> <y> [radius]": the sprites whose bounds lie within radius of a world point, nearest first, as
+                // "path layer:order z=<z> y=<pivot y>" - to see why one thing draws over another. First the camera's sort axis.
+                case "renderers":
+                {
+                    Vector2 at = new(Float(parts, 1), Float(parts, 2));
+                    float radius = parts.Length > 3 ? Float(parts, 3) : 60f;
+                    Camera main = Camera.main;
+                    List<string> found = [$"sort={main.transparencySortMode}:{main.transparencySortAxis} graphics={UnityEngine.Rendering.GraphicsSettings.transparencySortMode}:{UnityEngine.Rendering.GraphicsSettings.transparencySortAxis}"];
+                    foreach (Renderer renderer in UnityEngine.Object.FindObjectsOfType<Renderer>().OrderBy(candidate => ((Vector2)candidate.bounds.center - at).sqrMagnitude))
+                    {
+                        if (found.Count > 40 || ((Vector2)renderer.bounds.ClosestPoint(at) - at).magnitude > radius) continue;
+
+                        Transform t = renderer.transform;
+                        string path = (t.parent != null ? (t.parent.parent != null ? t.parent.parent.name + "/" : "") + t.parent.name + "/" : "") + t.name;
+                        UnityEngine.Rendering.SortingGroup group = renderer.GetComponentInParent<UnityEngine.Rendering.SortingGroup>();
+                        found.Add($"{path.Replace(' ', '_')} {renderer.sortingLayerName}:{renderer.sortingOrder} z={Format(t.position.z)} y={Format(t.position.y)}"
+                            + (group != null ? $" group={group.sortingLayerName}:{group.sortingOrder}@{Format(group.transform.position.y)}" : ""));
+                    }
+
+                    return string.Join(" | ", found);
+                }
+
+                // "freecursor on|off": keeps the cursor unlocked. The game locks it during play, and a locked cursor makes
+                // Unity drop mouse messages posted to the window, which is how a recording drives the IMGUI tools.
+                case "freecursor":
+                    _freeCursor = rest == "on";
+                    return "free cursor " + (_freeCursor ? "on" : "off");
+
+                // "tool <id>": opens or toggles a tool of the Modding Tools window by its id (npc_wizard, gvar_inspector,
+                // map_editor ...), as its entry in the list does.
+                case "tool":
+                {
+                    ModdingUI.ModdingTool tool = ModdingUI.ModdingTools.Tools.FirstOrDefault(candidate => candidate.Id == Arg(parts, 1))
+                        ?? throw new InvalidOperationException("no tool " + Arg(parts, 1) + "; known: " + string.Join(", ", ModdingUI.ModdingTools.Tools.Select(candidate => candidate.Id)));
+                    tool.Open();
+                    return "opened " + tool.Id;
+                }
+
+                // "setactive <GameObject name> 0|1 [hold]": switches every object of that exact name on or off - to keep the
+                // game's cursor sprite or a debug label out of a recording. With "hold" it is switched off again whenever
+                // the game switches it back on.
                 case "setactive":
                 {
                     int switched = 0;
@@ -469,6 +522,8 @@ namespace Drova_Modding_API.Systems.Testing
                     {
                         if (transform == null || transform.name != Arg(parts, 1)) continue;
                         transform.gameObject.SetActive(Arg(parts, 2) == "1");
+                        HeldOff.Remove(transform.gameObject);
+                        if (parts.Length > 3 && parts[3] == "hold" && Arg(parts, 2) == "0") HeldOff.Add(transform.gameObject);
                         switched++;
                     }
 
@@ -877,6 +932,10 @@ namespace Drova_Modding_API.Systems.Testing
             }
 
             _walk = done ? null : (direction, walk.Seconds, elapsed, lastPos, sinceCheck);
+
+            // A walking player faces the mouse, so a scripted one would walk backwards half the time. Unless a
+            // scenario aims somewhere itself, it looks where it goes.
+            if (!_lookHeld) _aimAt = done ? null : walker.GetFeetPosition() + direction * 200f;
             _walkedDistance = (walker.GetFeetPosition() - _walkStart).magnitude;
 
             if (done)
@@ -888,6 +947,19 @@ namespace Drova_Modding_API.Systems.Testing
 
         /// <summary>Whether the desktop's keyboard and mouse reach the game. Off while a script drives it.</summary>
         private static bool _realInput;
+        private static bool _freeCursor;
+        private static readonly List<GameObject> HeldOff = [];
+
+        /// <summary>
+        /// Unlocks the cursor while <c>freecursor</c> is on. Called from update and from every GUI pass,
+        /// because the game locks it again within the frame.
+        /// </summary>
+        internal static void KeepCursorFree()
+        {
+            if (!_freeCursor) return;
+
+            if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
+        }
 
         /// <summary>
         /// Keeps the keyboard and mouse off at the device while a script drives the game, so input meant for another
@@ -1145,8 +1217,11 @@ namespace Drova_Modding_API.Systems.Testing
             Component? component = place?.Cast<Il2CppSystem.Object>().TryCast<Component>();
             string routine = component == null ? "-" : (component.transform.parent != null ? component.transform.parent.name + "/" : "") + component.name;
             Vector2 feet = actor.GetFeetPosition();
+            Il2CppDrova.Routine.RoutineHandler? clock = actor._routineModule?._routineHandler;
+            Il2CppDrova.Routine.BaseRoutinePlace? basePlace = component == null ? null : component.TryCast<Il2CppDrova.Routine.BaseRoutinePlace>();
+            string times = $"daytime={(clock == null ? "-" : clock.GetRoutineState().ToString().Replace(", ", "+"))} placetimes={(basePlace == null ? "-" : basePlace._state.ToString().Replace(", ", "+"))} priority={(basePlace == null ? "-" : basePlace._priority.ToString())} modkey={actor._routineModule?.GetRoutinePlaceKey()?.Replace(' ', '_')} modstate={actor._routineModule?.GetRoutineState()}";
 
-            return $"active={(active ? 1 : 0)} place={(place == null ? "-" : place.Cast<Il2CppSystem.Object>().GetIl2CppType().Name)} key={key} routine={routine} pos={Format(feet.x)},{Format(feet.y)} " +
+            return $"active={(active ? 1 : 0)} place={(place == null ? "-" : place.Cast<Il2CppSystem.Object>().GetIl2CppType().Name)} key={key} routine={routine} {times} pos={Format(feet.x)},{Format(feet.y)} " +
                 $"ko={(actor.CustomStats.IsKnockout ? 1 : 0)} brawl={(actor.CustomStats.IsInBrawl ? 1 : 0)} dead={(actor.GetHealth() != null && actor.GetHealth().IsDead ? 1 : 0)} " +
                 $"talking={(actor.DialogueModule != null && actor.DialogueModule.IsInDialogue() ? 1 : 0)} ready={(actor.DialogueModule != null && actor.DialogueModule.IsReadyForPlayerDialogue() ? 1 : 0)} " +
                 $"action={(actor.GetActionModule() is { HasCurrentAction: true } actions && actions.CurrentAction != null ? actions.CurrentAction.name.Replace(' ', '_') : "-")} " +

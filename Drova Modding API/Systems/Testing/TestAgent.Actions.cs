@@ -312,6 +312,7 @@ namespace Drova_Modding_API.Systems.Testing
 
         /// <summary>Where the player aims while set: facing, and the mouse point spells and shots are aimed at.</summary>
         private static Vector2? _aimAt;
+        private static bool _lookHeld;
 
         /// <summary>How far a by-name target is looked for, short of the next Red Tower floor (about 3000 up).</summary>
         private const float ByNameRange = 2500f;
@@ -546,6 +547,7 @@ namespace Drova_Modding_API.Systems.Testing
         /// </summary>
         private static string Look(string target)
         {
+            _lookHeld = target != "off";
             if (target == "off")
             {
                 _aimAt = null;
