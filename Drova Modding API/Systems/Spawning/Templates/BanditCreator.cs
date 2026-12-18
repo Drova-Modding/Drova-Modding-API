@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Drova_Modding_API.Access;
 using Drova_Modding_API.GlobalFields;
+using Drova_Modding_API.Systems.Routines.Store;
 using Drova_Modding_API.Systems.Spawning.Modules;
 using Il2CppDrova;
 using Il2CppDrova.AI;
@@ -343,8 +345,10 @@ namespace Drova_Modding_API.Systems.Spawning.Templates
         private static NpcCreator WithThrowable(this NpcCreator creator, string readableId, SpellSlot slot)
             => creator.WithModule(new FlowPresetModule().With(readableId, slot));
 
-        private static NpcCreator WithBanditRoutine(this NpcCreator creator, Vector2 position)
-            => creator.WithModule(new RoutineModule().With(position));
+        private static NpcCreator WithBanditRoutine(this NpcCreator creator, Vector2 position, Escape? escape)
+            => escape is { } running
+                ? creator.WithModule(new RoutineModule().WithPlace(new RoutinePlaceOverride { Points = [running.To], Running = true }))
+                : creator.WithModule(new RoutineModule().With(position));
 
         private static NpcCreator WithCustomEntityInfo(this NpcCreator creator)
         {
@@ -352,9 +356,9 @@ namespace Drova_Modding_API.Systems.Spawning.Templates
             return creator.WithLazyEntityInfo(entityInfo);
         }
 
-        private static NpcCreator CreateLazyBanditBase(string name, Vector2 position, BanditDifficulty difficulty, Random rng)
+        private static NpcCreator CreateLazyBanditBase(string name, Vector2 position, BanditDifficulty difficulty, Random rng, Escape? escape)
             => new NpcCreator(name, position)
-                .WithBanditRoutine(position)
+                .WithBanditRoutine(position, escape)
                 .WithCustomEntityInfo()
                 .WithBanditCosmetics(difficulty, rng);
 
@@ -365,6 +369,9 @@ namespace Drova_Modding_API.Systems.Spawning.Templates
         private const string KnivesId = ItemReadableIds.Throwing.GeneralGroup.KnifeId;
         private const SpellSlot NetSlot = SpellSlot.Skill_07;
         private const SpellSlot KnivesSlot = SpellSlot.Skill_06;
+
+        /// <summary>Where a thief runs to and what it carries.</summary>
+        private readonly record struct Escape(Vector2 To, string LootId, int LootAmount);
 
         private enum Loadout
         {
@@ -485,6 +492,22 @@ namespace Drova_Modding_API.Systems.Spawning.Templates
             => SpawnLazy(Loadout.SpearKnives, name, position, difficulty, saveToLazyActorStore);
 
         /// <summary>
+        /// Lazy sword bandit who does not attack and runs to <paramref name="escapeTo"/> carrying the loot, which its
+        /// body yields once killed. Attacked, it fights back.
+        /// </summary>
+        public static LazyActor CreateThiefLazy(string name, Vector2 position, Vector2 escapeTo, string lootId, int lootAmount,
+            BanditDifficulty difficulty = BanditDifficulty.Easy, bool saveToLazyActorStore = false)
+        {
+            int seed = Random.Shared.Next();
+            Escape escape = new(escapeTo, lootId, lootAmount);
+            LazyActor thief = Build(Loadout.Sword, name, position, difficulty, seed, escape).CreateLazy(saveToLazyActorStore);
+            string x = escapeTo.x.ToString("R", CultureInfo.InvariantCulture);
+            string y = escapeTo.y.ToString("R", CultureInfo.InvariantCulture);
+            ActorSpawnAccess.RecordLazySpawn(thief, $"{RecipePrefix}{(int)Loadout.Sword}:{(int)difficulty}:{seed}:{x}:{y}:{lootId}:{lootAmount}");
+            return thief;
+        }
+
+        /// <summary>
         /// Spawns a lazy bandit with a randomly chosen loadout from all available variants.
         /// </summary>
         public static LazyActor CreateRandomBanditLazy(
@@ -504,7 +527,7 @@ namespace Drova_Modding_API.Systems.Spawning.Templates
         private static LazyActor SpawnLazy(Loadout loadout, string name, Vector2 position, BanditDifficulty difficulty, bool saveToLazyActorStore)
         {
             int seed = Random.Shared.Next();
-            LazyActor bandit = Build(loadout, name, position, difficulty, seed).CreateLazy(saveToLazyActorStore);
+            LazyActor bandit = Build(loadout, name, position, difficulty, seed, null).CreateLazy(saveToLazyActorStore);
             ActorSpawnAccess.RecordLazySpawn(bandit, $"{RecipePrefix}{(int)loadout}:{(int)difficulty}:{seed}");
             return bandit;
         }
@@ -520,21 +543,33 @@ namespace Drova_Modding_API.Systems.Spawning.Templates
         {
             actor = null;
             string[] parts = recipe.Substring(RecipePrefix.Length).Split(':');
-            if (parts.Length != 3 || !int.TryParse(parts[0], out int loadout) || !Enum.IsDefined((Loadout)loadout)
+            if (parts.Length is not (3 or 7) || !int.TryParse(parts[0], out int loadout) || !Enum.IsDefined((Loadout)loadout)
                 || !int.TryParse(parts[1], out int difficulty) || !int.TryParse(parts[2], out int seed))
             {
                 return false;
             }
 
-            actor = Build((Loadout)loadout, "Bandit", position, (BanditDifficulty)difficulty, seed).Create().GetComponent<Actor>();
+            Escape? escape = null;
+            if (parts.Length == 7)
+            {
+                if (!float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
+                    || !float.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)
+                    || !int.TryParse(parts[6], out int amount))
+                {
+                    return false;
+                }
+                escape = new Escape(new Vector2(x, y), parts[5], amount);
+            }
+
+            actor = Build((Loadout)loadout, "Bandit", position, (BanditDifficulty)difficulty, seed, escape).Create().GetComponent<Actor>();
             return actor != null;
         }
 
-        private static NpcCreator Build(Loadout loadout, string name, Vector2 position, BanditDifficulty difficulty, int seed)
+        private static NpcCreator Build(Loadout loadout, string name, Vector2 position, BanditDifficulty difficulty, int seed, Escape? escape)
         {
             Random rng = new(seed);
             int d = DifficultyIndex(difficulty);
-            NpcCreator creator = CreateLazyBanditBase(name, position, difficulty, rng);
+            NpcCreator creator = CreateLazyBanditBase(name, position, difficulty, rng, escape);
             creator = loadout switch
             {
                 Loadout.Dagger or Loadout.Sword => creator
@@ -596,10 +631,15 @@ namespace Drova_Modding_API.Systems.Spawning.Templates
                     .WithThrowable(KnivesId, KnivesSlot),
             };
 
+            if (escape is { } thief)
+            {
+                creator.WithModule(new LootModule().With(thief.LootId, thief.LootAmount)).WithModule(new CanDieModule(true));
+            }
+
             return creator
                 .WithBanditHealth(difficulty, rng)
                 .WithBanditXp(difficulty)
-                .IsPlayerFriendly(false);
+                .IsPlayerFriendly(escape != null);
         }
     }
 }
