@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.10.0 - 2026-12-18]
+### Added
+- `BanditCreator.CreateThiefLazy`: a bandit that does not attack and runs off with the loot it was given. Killed, it yields the loot. Co-op builds the same thief, loot included, on every machine.
+- `LootModule` gives a spawned NPC a stack of items to carry, which its body yields when looted.
+- `CanDieModule` lets an NPC die, or only get knocked out, whatever its alignment. `AlignmentModule` uses it.
+- Routine places by time of day and quest: `Times`, `Priority` and `Conditions` on a place (routine JSON and `RoutinePlaceOverride`), `RoutineModule.WithPlace` and `RoutineSystem.CreateRoutinePlaces`. A place without times gets the rest of the day. The NPC wizard's Routine module sets them too. `Running` makes an NPC run to a place's points instead of walking.
+- Map editor: `SortOffset` moves a prop's depth-sort line, set with **To front** / **To back**.
+- Debug builds: **Creature Placer** in Modding Tools places creatures by click into `CreaturePlacement/<mod file>.json`. From code: `ExternalCreaturePlacementSystem.Place` and `Remove`.
+- `WorldIndexAccess`: every authored pickup (3125, with items and save guids), container (541, with fixed loot), teleporter, interactable and lazy NPC spawner, generated offline by `Python/worldIndex.py`. Queries by scene, chunk or radius allocate nothing. Pickup state per save with `IsPicked` and `OnPickupTaken`.
+- Debug builds: cheats `api_worldnear` (world index around the player, with query cost) and `api_packtest` / `api_packstats` / `api_packclear` (places pack entries through the pool handler and the deco mesh system).
+- Debug builds: test agent commands `tool`, `emouse`, `routine table`, `freecursor`, `renderers` and `setactive ... hold`, and agent commands for the world index (`worldbench`, `worldnear`, `worldpicked`) and pack placement (`packtest`, `packstats`, `packclear`).
+
+### Changed
+- Map editor catalogs regenerated for the game update that merged the chunk scenes: 818 environment prefabs (was 604) and 1659 scene props, now sourced from the merged `Scene_Overworld_Cooked_*` scenes. `Python/scenePropCatalog.py` reads the game's scene bundles directly instead of an AssetRipper export.
+
+### Fixed
+- Works with the game update of 2026-12-18, which moved types into the new `Il2CppJ2DCore` assembly. Spawning a lazy NPC threw `MissingMethodException`.
+
 ## [0.9.3 - 2026-11-28]
 ### Added
 - `GameEvents.OnEquipmentChanged(Actor, ActorEquipSlot)`: an item went onto or off a slot, or a weapon set swap turned a slot's item effects on or off. Fires for every actor, after the change.

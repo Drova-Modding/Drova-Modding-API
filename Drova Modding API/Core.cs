@@ -21,7 +21,7 @@ using Drova_Modding_API.Systems.Networking.Diagnostics;
 using UnityEngine.InputSystem;
 #endif
 
-[assembly: MelonInfo(typeof(Drova_Modding_API.Core), "Drova Modding API", "0.9.3", "Drova Modding")]
+[assembly: MelonInfo(typeof(Drova_Modding_API.Core), "Drova Modding API", "0.10.0", "Drova Modding")]
 [assembly: MelonGame("Just2D", "Drova")]
 [assembly: VerifyLoaderVersion(0, 7, 3, true)]
 [assembly: MelonPriority(-1)]
@@ -55,6 +55,7 @@ namespace Drova_Modding_API
 #endif
             SystemInit.RegisterStores();
             GameEvents.Initialize(HarmonyInstance);
+            WorldIndexAccess.Initialize();
             QuestSystem.Initialize(HarmonyInstance);
             MapStamps.Initialize(HarmonyInstance);
             ModdingTools.Initialize();
@@ -170,6 +171,7 @@ namespace Drova_Modding_API
             base.OnUpdate();
             MainThreadDispatcher.Drain();
             GVarConditions.Tick();
+            Systems.Routines.RoutineSystem.Tick();
             MapLayoutSystem.Tick();
             NetworkSystem.Poll();
 #if DEBUG
@@ -188,6 +190,7 @@ namespace Drova_Modding_API
         {
             base.OnGUI();
 #if DEBUG
+            Systems.Testing.TestAgent.KeepCursorFree();
             if (Systems.Testing.TestGuiInput.TryReplay(DrawWindows))
             {
                 return;
@@ -201,6 +204,7 @@ namespace Drova_Modding_API
             ToastAccess.Draw();
 #if DEBUG
             MapEditorWindow.Draw();
+            Systems.Spawning.CreaturePlacerWindow.Draw();
 #endif
             ModdingTools.Draw();
         }
