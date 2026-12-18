@@ -17,6 +17,7 @@ namespace Drova_Modding_API.Systems.Routines.Editor
     /// game. Debug builds only.
     /// <list type="bullet">
     /// <item><c>routine info &lt;actorGuid&gt;</c>: <c>place= tree= points=x;y|... pos=x;y</c> of the routine the NPC runs.</item>
+    /// <item><c>routine table &lt;guid&gt;</c>: the game's routine table for an actor or entity GUID, as <c>table key=place key:priority:active</c>; the GUID may be a fragment.</item>
     /// <item><c>routine dist &lt;actorGuid&gt; &lt;index&gt;</c>: distance from the NPC to a point of the place it runs.</item>
     /// <item><c>routine own &lt;actorGuid&gt;</c>: copy the shared tree into an own tree for exactly this NPC.</item>
     /// <item><c>routine shared &lt;actorGuid&gt;</c>: delete the NPC's override and the own tree <c>routine own</c> stored.</item>
@@ -44,6 +45,7 @@ namespace Drova_Modding_API.Systems.Routines.Editor
             return Arg(0) switch
             {
                 "info" => Info(Arg(1)),
+                "table" => Table(Arg(1)),
                 "dist" => Distance(Arg(1), int.Parse(Arg(2))),
                 "own" => Own(Arg(1)),
                 "shared" => Shared(Arg(1)),
@@ -58,6 +60,31 @@ namespace Drova_Modding_API.Systems.Routines.Editor
                 "closegraph" => CloseGraph(),
                 _ => throw new ArgumentException("unknown routine command " + parts[0])
             };
+        }
+
+        private static string Table(string guid)
+        {
+            RoutineMapHandler handler = MapGameHandler.TryGet().RoutineMapHandler.Cast<RoutineMapHandler>();
+            List<string> rows = [];
+            Il2CppSystem.Collections.Generic.Dictionary<string, Il2CppSystem.Collections.Generic.List<IRoutinePlace>>.Enumerator entries = handler._places.GetEnumerator();
+            while (entries.MoveNext())
+            {
+                Il2CppSystem.Collections.Generic.List<IRoutinePlace> places = entries.Current.Value;
+                List<string> matches = [];
+                for (int i = 0; i < places.Count; i++)
+                {
+                    IRoutinePlace place = places[i];
+                    string entity = place.GetEntityGuid() ?? string.Empty;
+                    if (!entries.Current.Key.Contains(guid, StringComparison.OrdinalIgnoreCase) && !entity.Contains(guid, StringComparison.OrdinalIgnoreCase)) continue;
+
+                    BaseRoutinePlace? component = place.TryCast<BaseRoutinePlace>();
+                    matches.Add($"{place.Key()[..8]}:{(component == null ? "?" : component._priority.ToString())}:{(place.IsActive() ? 1 : 0)}");
+                }
+
+                if (matches.Count > 0) rows.Add(entries.Current.Key + "=" + string.Join(",", matches));
+            }
+
+            return rows.Count + " " + string.Join(" ", rows);
         }
 
         private static string Info(string actorGuid)

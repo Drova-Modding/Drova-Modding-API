@@ -1,4 +1,5 @@
 using Drova_Modding_API.Systems.Routines;
+using Drova_Modding_API.Systems.Routines.Store;
 using Il2CppDrova;
 using Il2CppDrova.Routine;
 using UnityEngine;
@@ -11,6 +12,7 @@ namespace Drova_Modding_API.Systems.Spawning.Modules
     public class RoutineModule : INpcModule
     {
         private readonly List<Vector2> _positions = [];
+        private readonly List<RoutinePlaceOverride> _places = [];
         private string? _graphId;
         private readonly Dictionary<IntPtr, List<GameObject>> _routineObjectsByLazyActor = [];
 
@@ -22,6 +24,18 @@ namespace Drova_Modding_API.Systems.Spawning.Modules
         public RoutineModule With(params Vector2[] positions)
         {
             _positions.AddRange(positions);
+            return this;
+        }
+
+        /// <summary>
+        /// Adds a further routine place with its own times of day, priority and conditions: a night post, or a place
+        /// the NPC only uses while a quest runs. Of the places that may run, the one with the highest priority does.
+        /// </summary>
+        /// <param name="place">Points, times of day, priority and conditions of the place.</param>
+        /// <returns>This module instance for fluent chaining.</returns>
+        public RoutineModule WithPlace(RoutinePlaceOverride place)
+        {
+            _places.Add(place);
             return this;
         }
 
@@ -57,21 +71,27 @@ namespace Drova_Modding_API.Systems.Spawning.Modules
             
             mapHandler.OnRoutineDirtyEvent.AddEventListener(new Action(routineModule.OnDirtyEventListener));
             
-            if(routineHandler) {
-                routineModule._routineHandler.OnRoutineStateChangedEvent.AddEventListener(new Action<RoutineState>((routineState) => actor._routineModule.RoutineStateChangedEventListener(routineState)));
-                routineHandler.SetActor(actor);
-            }
+            if (routineHandler) routineHandler.SetActor(actor);
             
-            var routinePlace = RoutineSystem.CreateRoutinePlace(context.LazyActor, actor._entityInfo, [.. _positions]);
+            RoutineSystem.FollowClock(actor);
             if (_graphId != null && actor._entityInfo != null) RoutineGraphAccess.Assign(actor._entityInfo.GUID, _graphId);
-            if (routinePlace != null && context.LazyActor != null)
+
+            List<RoutinePlaceOverride> places = [];
+            if (_positions.Count > 0) places.Add(new RoutinePlaceOverride { Points = [.. _positions] });
+            places.AddRange(_places);
+            List<DefaultRoutinePlace> created = RoutineSystem.CreateRoutinePlaces(context.LazyActor, actor._entityInfo, places);
+
+            if (context.LazyActor == null) return;
+
+            IntPtr key = context.LazyActor.Pointer;
+            if (!_routineObjectsByLazyActor.TryGetValue(key, out List<GameObject> routineObjects))
             {
-                IntPtr key = context.LazyActor.Pointer;
-                if (!_routineObjectsByLazyActor.TryGetValue(key, out List<GameObject> routineObjects))
-                {
-                    routineObjects = [];
-                    _routineObjectsByLazyActor[key] = routineObjects;
-                }
+                routineObjects = [];
+                _routineObjectsByLazyActor[key] = routineObjects;
+            }
+
+            foreach (DefaultRoutinePlace routinePlace in created)
+            {
                 routineObjects.Add(routinePlace.gameObject);
             }
         }

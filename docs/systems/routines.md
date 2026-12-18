@@ -68,6 +68,10 @@ name does not matter. Only `EntityGuid` is required.
 | `ReplaceExisting`             | `true` switches the NPC's own routine places off. Use it together with `Places`.                                                                            |
 | `Places`                      | New routine places. Each has `Points`: positions the NPC walks to and waits at.                                                                             |
 | `Places[].Gate`, `GateTarget` | Optional door: an NPC in another region walks to `Gate`, fades out and appears at `GateTarget`. Give the place on the other side its own gate to come back. |
+| `Places[].Times`              | Times of day the place is used at: `EarlyMorning`, `Morning`, `Noon`, `Afternoon`, `Evening`, `Night`. Omit for every time no other place names.           |
+| `Places[].Priority`           | Of the places an NPC may use right now, the one with the highest priority runs. Default 0.                                                                  |
+| `Places[].Running`            | `true` makes the NPC run to the points instead of walking.                                                                                                  |
+| `Places[].Conditions`         | [Game variables](./quests.md#change-the-world-with-the-quest) that must all hold for the place to be used, such as a quest being in progress.              |
 | `PlaceEdits`                  | Changes to a routine place the game ships, found by `PlaceKey`. Time of day, conditions and point types stay as they are.                                   |
 | `PlaceEdits[].Name`           | Your own note.                                                                                                                                              |
 | `PlaceEdits[].Disabled`       | `true` switches that place off.                                                                                                                             |
@@ -85,6 +89,40 @@ write the whole file for you: change what you want and press **Save**.
 range, `GraphId` without a file, two files for one NPC). A broken file is skipped; the others still apply.
 
 Files are read when the main menu loads. After editing a file by hand, go back to the main menu and load the save.
+
+## Day, night and quest places
+
+A place can be limited to times of day, and to a quest. This NPC stands at one spot by day, at another by
+night, and goes to a third while a quest runs, whatever the hour:
+
+```json
+"Places": [
+  { "Points": [ "-1396;-4660" ] },
+  { "Points": [ "-1385;-4548" ], "Times": [ "Night" ] },
+  { "Points": [ "-1480;-4620" ], "Priority": 10,
+    "Conditions": [ { "GVarList": "Q_GuardDuty", "Var": "QuestState", "Value": "IsRunning" } ] }
+]
+```
+
+- **A place without `Times` gets the rest of the day**: every time that no other place without conditions
+  names. Above, the first place runs from early morning to evening and the second at night.
+- **A quest place needs a higher priority** than the everyday ones. While its conditions hold it wins; when
+  they stop holding, the NPC goes back to the place for the current time of day on its own.
+- Two places for the same time and with the same priority do not take turns: the NPC stays where it is.
+
+The same fields are in the NPC wizard's **Routine** module ("Used at" for the everyday routine, **Add place**
+for further ones) and on `RoutineModule.WithPlace` for NPCs built in code:
+
+```csharp
+new RoutineModule()
+    .With(new Vector2(-1396, -4660))
+    .WithPlace(new RoutinePlaceOverride
+    {
+        Points = [new Vector2(-1480, -4620)],
+        Priority = 10,
+        Conditions = [new GVarCondition { GVarList = "Q_GuardDuty", Var = "QuestState", Value = "IsRunning" }]
+    });
+```
 
 ## Overrides from code
 
@@ -143,6 +181,8 @@ routines that use the graph, so changes show at once.
 | Member                                                                                                          | Description                                                                                                                                                      |
 |-----------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `DefaultRoutinePlace? CreateRoutinePlace(LazyActor? lazyActor, EntityInfo entityInfo, params Vector2[] points)` | Create a routine with these wait points. `lazyActor` may be null; the actor is then found through `entityInfo`. Returns `null` before the AI-logic scene exists. |
+| `DefaultRoutinePlace? CreateRoutinePlace(LazyActor? lazyActor, EntityInfo entityInfo, RoutinePlaceOverride place)`   | Create a place with times of day, a priority, conditions and an optional gate.                                                                                   |
+| `List<DefaultRoutinePlace> CreateRoutinePlaces(LazyActor? lazyActor, EntityInfo entityInfo, IReadOnlyList<RoutinePlaceOverride> places)` | Create all places of one NPC; places without times share out the rest of the day.                                                              |
 | `TeleportRoutinePoint AddGatePoint(BaseRoutinePlace place, Vector2 gate, Vector2 target)`                       | Add a door point to a place (what `Gate`/`GateTarget` do).                                                                                                       |
 | `GameObject? RoutineRoot`                                                                                       | Parent of API-created routines, set when `Scene_AILogic` loads.                                                                                                  |
 
