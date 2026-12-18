@@ -55,6 +55,7 @@ trap springs, a pickup can be taken.
 | `Objects[].Locked`                       | Locks or unlocks a copied chest. Leave it out to keep the original's lock.                               |
 | `Objects[].Crime`                        | `true` keeps the original's crime reactions (taking counts as stealing). Off by default.                 |
 | `Objects[].Stamp`                        | Paints the ground: only the sprites, no behavior or colliders.                                           |
+| `Objects[].SortOffset`                   | Moves a prop's depth-sort line down by this many units: positive draws it in front (a barrel on a staircase), negative behind.|
 | `Objects[].SortingLayer`, `SortingOrder` | A stamp's sorting. Default `Floor` / -10: above the baked ground (-16), under water, bridges and decals. |
 | `Objects[].Color`                        | A stamp's tint, `#RRGGBB` or `#RRGGBBAA`.                                                                |
 | `Objects[].Terrain`                      | Footstep sound on a stamp: `Grass`, `Dirt`, `Stone`, `Water`, `Wood`, `Bones`, `Mud`, `Sand`.            |
@@ -74,6 +75,7 @@ Modding Tools re-reads all layout files.
 |-----------------------|---------------------------------------------------------------------------------------------------------------------------|
 | Place                 | Pick an entry in the list, click in the world. Search matches name and category.                                          |
 | Blocker               | **Blocker** at the top of the list, then click.                                                                           |
+| Fix what draws over what| Select the prop, then **To front** / **To back** (16 units a click; the middle button resets).                            |
 | Paint the ground      | **Paint ground**, then place decals: they become stamps.                                                                  |
 | Select / move         | Click a placed object or blocker, drag it.                                                                                |
 | Change                | **Flip**, **Smaller**, **Bigger**, **Turn**, **Delete**; blockers use **W-/W+**, **H-/H+**.                               |
@@ -167,5 +169,7 @@ New things are saved into `map_editor.json`; objects from other files are saved 
 - Hiding gameplay objects (chests, pickups, NPC spawners) is allowed but can make quests unfinishable.
 - In co-op every machine needs the same layout files (`ModContentAccess.GetContentHash()` compares them).
 - After a game update, regenerate the catalogs: `python Python/envPrefabCatalog.py` (prefabs) and
-  `python Python/scenePropCatalog.py` (world objects, from the AssetRipper export).
+  `python Python/scenePropCatalog.py` (world objects, read from the game's scene bundles; run it second, it skips kinds
+  that are prefabs). Since the cooked-chunk update most static props and pickups are pack entries without a GameObject
+  in any scene, so neither catalog lists them.
 - Tests: `tests/scenarios/map_editor.scn` and `tests/scenarios/map_area.scn`.

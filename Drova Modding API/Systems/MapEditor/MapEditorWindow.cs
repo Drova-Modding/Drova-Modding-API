@@ -30,6 +30,7 @@ namespace Drova_Modding_API.Systems.MapEditor
         private const float SizeStep = 16f;
         private const float TurnStep = 15f;
         private const float AreaStep = 64f;
+        private const float SortStep = 16f;
 
         private static readonly List<(string Guid, AsyncOperationHandle<GameObject> Handle)> GhostLoads = [];
 
@@ -220,6 +221,23 @@ namespace Drova_Modding_API.Systems.MapEditor
                         MapLayoutSystem.Update(selected);
                     }),
                     ("Delete", () => Delete(selected)));
+                y += Row + 4f;
+                DrawButtons(x, y, width,
+                    ("To back", () =>
+                    {
+                        selected.SortOffset -= SortStep;
+                        MapLayoutSystem.Update(selected);
+                    }),
+                    ($"Depth {selected.SortOffset:+0;-0;0}", () =>
+                    {
+                        selected.SortOffset = 0f;
+                        MapLayoutSystem.Update(selected);
+                    }),
+                    ("To front", () =>
+                    {
+                        selected.SortOffset += SortStep;
+                        MapLayoutSystem.Update(selected);
+                    }));
             }
 
             return y + Row + 8f;

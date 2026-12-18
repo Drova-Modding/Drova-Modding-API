@@ -105,6 +105,13 @@ namespace Drova_Modding_API.Systems.MapEditor
         public int? SortingOrder { get; set; }
 
         /// <summary>
+        /// Moves the line a prop is depth-sorted at this far down, in world units. Drova draws what stands lower on the
+        /// screen in front, by each object's base line: a barrel put onto a staircase lies above the staircase's base
+        /// line and would be drawn behind it. A positive offset brings the prop forward, a negative one sends it back.
+        /// </summary>
+        public float SortOffset { get; set; }
+
+        /// <summary>
         /// Tint of a stamp, <c>#RRGGBB</c> or <c>#RRGGBBAA</c>.
         /// </summary>
         public string? Color { get; set; }

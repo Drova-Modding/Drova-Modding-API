@@ -942,6 +942,77 @@ namespace Drova_Modding_API.Systems.MapEditor
             {
                 box.size = new Vector2(definition.Width, definition.Height);
             }
+
+            if (!definition.IsBlocker && !definition.Stamp)
+            {
+                ApplySortOffset(instance, definition);
+            }
+        }
+
+        private const string SortPointName = "Map_SortPoint";
+        private const string ShadowLayer = "Shadows";
+
+        /// <summary>
+        /// Applies <see cref="MapObjectDefinition.SortOffset"/>. The prop's visible children go under a sorting group
+        /// that stands lower (or higher) than the prop: a group is depth-sorted at its own position, whatever its
+        /// sprites' positions are, and nothing moves on screen. Shadows stay on the ground layer.
+        /// </summary>
+        private static void ApplySortOffset(GameObject instance, MapObjectDefinition definition)
+        {
+            Transform root = instance.transform;
+            Transform? point = root.Find(SortPointName);
+            if (point == null && definition.SortOffset == 0f)
+            {
+                return;
+            }
+
+            List<Transform> visuals = [];
+            if (point == null)
+            {
+                Renderer? first = null;
+                for (int i = 0; i < root.childCount; i++)
+                {
+                    Transform child = root.GetChild(i);
+                    Renderer? visible = child.GetComponentsInChildren<Renderer>(true).FirstOrDefault(renderer => renderer.sortingLayerName != ShadowLayer);
+                    if (visible == null)
+                    {
+                        continue;
+                    }
+
+                    first ??= visible;
+                    visuals.Add(child);
+                }
+
+                if (first == null)
+                {
+                    return;
+                }
+
+                GameObject created = new(SortPointName);
+                point = created.transform;
+                point.SetParent(root, false);
+                UnityEngine.Rendering.SortingGroup group = created.AddComponent<UnityEngine.Rendering.SortingGroup>();
+                group.sortingLayerID = first.sortingLayerID;
+                group.sortingOrder = first.sortingOrder;
+            }
+            else
+            {
+                for (int i = 0; i < point.childCount; i++)
+                {
+                    visuals.Add(point.GetChild(i));
+                }
+            }
+
+            foreach (Transform visual in visuals)
+            {
+                visual.SetParent(root, true);
+            }
+
+            point.position = root.position + Vector3.down * definition.SortOffset;
+            foreach (Transform visual in visuals)
+            {
+                visual.SetParent(point, true);
+            }
         }
 
         private static void ApplyRemovals(Scene scene)
