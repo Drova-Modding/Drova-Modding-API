@@ -1,0 +1,60 @@
+# WorldIndexAccess in game: its queries allocate nothing, taking a packed and a scene-placed pickup marks them picked
+# (the event path reads the GuidComponent in place), and the game's own save check agrees before and after.
+# Then pack entries are placed through the pool handler and through the deco mesh system.
+# Debug build only. Writes hero 5 slot 67 of profile C.
+#
+# dotnet run --project tools/Drova.TestRunner -c Debug -- tests/scenarios/world_index.scn
+
+default hero 5
+default slot 0
+
+launch C
+C wait ready=1 timeout=240
+C wait saves=separate timeout=1
+C load $hero $slot
+C wait world=1 timeout=240
+C wait worldready=1 timeout=60
+
+C worldbench
+C expect worldbench alloc == 0
+
+# A packed pickup.
+C worldnear 3000 packed
+C wait worldtarget=* timeout=5
+set packed $C.worldtarget
+C expect worldpicked $C.worldtarget game == 0
+C tp $C.worldtargetpos
+C expect use $C.worldtargetname 150 contains "used" timeout=20
+C expect worldpicked $packed == 1 timeout=10
+C wait worldtaken=$packed timeout=5
+C expect worldpicked $packed game == 1
+
+# A pickup placed in the scene as a GameObject.
+C worldnear 6000 scene
+C wait worldtarget=* timeout=5
+set placed $C.worldtarget
+C expect worldpicked $C.worldtarget game == 0
+C tp $C.worldtargetpos
+C expect use $C.worldtargetname 150 contains "used" timeout=20
+C expect worldpicked $placed == 1 timeout=10
+C expect worldpicked $placed game == 1
+
+# Both come back from the save after a reload. The agent's save writes in the background, so give it a moment. world=1
+# still holds from the old world right after `load`, while worldready drops as soon as the old world unloads.
+C save 67
+sleep 5
+C load $hero 67
+C wait worldready=0 timeout=30
+C wait world=1 timeout=240
+C wait worldready=1 timeout=60
+C expect worldpicked $packed game == 1
+C expect worldpicked $placed game == 1
+C expect worldpicked $packed == 1
+C expect worldpicked $placed == 1
+
+# Pack entries placed by the API: 25 pooled copies, and a DecoChunk the mesh system builds.
+C packtest Dandelion_00 25 both
+C expect packstats pool >= 1 timeout=20
+C expect packstats vertices >= 1 timeout=20
+C packstats
+C packclear

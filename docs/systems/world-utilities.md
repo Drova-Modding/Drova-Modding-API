@@ -107,6 +107,41 @@ anchors on all four gates.
 
 All hooks are lazy — nothing is patched until the first subscription.
 
+## World index (`WorldIndexAccess`)
+
+Every authored pickup, container, teleporter, interactable and lazy NPC spawner of the game, read offline from the
+bundles by `Python/worldIndex.py` (rerun after a game update) into `Systems/World/WorldIndex.tsv.gz`, embedded in the
+DLL. It is parsed once at mod start (about 50 ms, 1.5 MB kept). Queries return spans or `ref` enumerators: they
+allocate nothing and call into no game object, so they are safe every frame. Measured: a scene or guid lookup takes
+under 0.1 µs, a 400-unit radius query about 0.7 µs, and a 1600-unit radius with ~100 hits about 2.6 µs.
+
+```csharp
+// All pickups of one scene.
+foreach (WorldObject pickup in WorldIndexAccess.InScene(WorldObjectKind.Pickup, "Scene_Overworld_Cooked_Core_2_2"))
+{
+    foreach (WorldItemStack stack in WorldIndexAccess.ItemsOf(pickup)) { /* stack.ItemId, stack.Amount */ }
+}
+
+// Pickups near the player that are still there in this save.
+foreach (ref readonly WorldObject pickup in WorldIndexAccess.InRadius(WorldObjectKind.Pickup, feet, 300f))
+{
+    if (WorldIndexAccess.IsPickedStateReady && !WorldIndexAccess.IsPicked(pickup.Index)) { /* ... */ }
+}
+
+WorldIndexAccess.OnPickupTaken += index => { /* WorldIndexAccess.Get(WorldObjectKind.Pickup, index) */ };
+```
+
+- `All`, `InScene`, `InChunk`, `InRadius`, `Get`, `TryFind` and `ItemsOf` cover the lookups. `Guid` is the save guid
+  as a `System.Guid` (the saved object is `GO#<guid>` in "D" format), `Detail` the interaction category or the NPC
+  prefab, `Target` a teleporter's arrival point. `TryFind` takes a `Guid`, guid text (parsed without allocating) or a
+  game `GuidComponent`, whose guid it reads in place in game memory. Container items are the fixed loot only; random loot is rolled at runtime.
+- Pickup state: after each save load (`PlayerAccess.OnPlayerFound`) the game's own `PickedUpPackCondition.IsPicked`
+  is asked for 64 pickups per frame, so `IsPickedStateReady` turns true a few dozen frames later. Afterwards
+  `GameEvents.OnPickUpOnceLooted` keeps it current and raises `OnPickupTaken`.
+- Most static props and pickups are pack entries since the cooked-chunk update (`IsPacked`): the game spawns them as
+  pooled objects only near the player, so a scene sweep at runtime cannot find them. Use the index instead.
+- Debug builds: `api_worldnear [radius] [kind]` lists nearby entries and logs the query's time and allocated bytes.
+
 ## Debug: `api_dumpnearby` (Debug builds only)
 
 Debug builds register the `api_dumpnearby [radius]` console command: stand next to a world
