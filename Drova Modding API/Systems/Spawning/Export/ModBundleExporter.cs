@@ -65,8 +65,16 @@ namespace Drova_Modding_API.Systems.Spawning.Export
                     sanitizedModName,
                     Path.Combine(stagedModdingApi, GlobalVarsFolderName));
                 int dialogueCount = StageDialogues(sanitizedModName, stagedModdingApi);
+                int creatureCount = StageJsonFile(
+                    ExternalCreaturePlacementSystem.GetFolderPath(),
+                    sanitizedModName,
+                    Path.Combine(stagedModdingApi, Path.GetFileName(ExternalCreaturePlacementSystem.GetFolderPath())));
+                int itemCount = StageJsonFile(
+                    Items.CustomItemSystem.GetFolderPath(),
+                    sanitizedModName,
+                    Path.Combine(stagedModdingApi, Path.GetFileName(Items.CustomItemSystem.GetFolderPath())));
 
-                int total = locaCount + npcCount + gvarCount + dialogueCount;
+                int total = locaCount + npcCount + gvarCount + dialogueCount + creatureCount + itemCount;
                 if (total == 0)
                 {
                     message = $"No files found for mod '{sanitizedModName}'.";
@@ -82,7 +90,7 @@ namespace Drova_Modding_API.Systems.Spawning.Export
 
                 ZipFile.CreateFromDirectory(stagingRoot, zipPath);
 
-                message = $"Bundled {locaCount} loca, {npcCount} npc, {gvarCount} gvar, {dialogueCount} dialogue file(s).";
+                message = $"Bundled {locaCount} loca, {npcCount} npc, {gvarCount} gvar, {dialogueCount} dialogue, {creatureCount} creature, {itemCount} item file(s).";
                 return true;
             }
             catch (Exception ex)

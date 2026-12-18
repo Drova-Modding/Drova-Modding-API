@@ -55,7 +55,9 @@ namespace Drova_Modding_API.Systems.ModdingUI
             {
                 alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(8, 8, 4, 4),
-                fontStyle = FontStyle.Bold
+                fontStyle = FontStyle.Bold,
+                clipping = TextClipping.Clip,
+                wordWrap = false
             };
             style.normal.background = Solid(background);
             style.normal.textColor = text;

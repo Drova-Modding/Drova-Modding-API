@@ -30,6 +30,8 @@ namespace Drova_Modding_API.Systems.Spawning
         private static readonly Dictionary<string, ExternalCreatureDefinition> DefinitionsById = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, LazyActor> SpawnedById = new(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> DeadGuids = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> SourceFiles = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
         /// <summary>
         /// Absolute path of the folder creature files are read from.
@@ -65,6 +67,60 @@ namespace Drova_Modding_API.Systems.Spawning
             return guid != null;
         }
 
+        /// <summary>
+        /// The name, without extension, of the file a placed creature id was read from; empty for an unknown id.
+        /// </summary>
+        public static string GetSourceFileStem(string id)
+            => SourceFiles.TryGetValue(id, out string? file) ? Path.GetFileNameWithoutExtension(file) : string.Empty;
+
+        /// <summary>
+        /// Adds a creature to <c>CreaturePlacement/&lt;modFile&gt;.json</c> (or replaces the one with its id) and
+        /// places it in the running world.
+        /// </summary>
+        /// <param name="definition">The creature; its id must be unique across all files.</param>
+        /// <param name="modFile">File name without extension.</param>
+        public static void Place(ExternalCreatureDefinition definition, string modFile)
+        {
+            string file = Path.Combine(GetFolderPath(), modFile + ".json");
+            ExternalCreatureConfigFile config = ReadFile(file);
+            config.Creatures.RemoveAll(existing => existing.Id.Equals(definition.Id, StringComparison.OrdinalIgnoreCase));
+            config.Creatures.Add(definition);
+            WriteFile(file, config);
+            DefinitionsById[definition.Id] = definition;
+            SourceFiles[definition.Id] = file;
+            Refresh();
+        }
+
+        /// <summary>
+        /// Takes a placed creature out of the world and out of its file.
+        /// </summary>
+        public static void Remove(string id)
+        {
+            if (SpawnedById.Remove(id, out LazyActor? spawned))
+            {
+                ActorSpawnAccess.TryDespawn(spawned);
+            }
+
+            DefinitionsById.Remove(id);
+            if (!SourceFiles.Remove(id, out string? file))
+            {
+                return;
+            }
+
+            ExternalCreatureConfigFile config = ReadFile(file);
+            config.Creatures.RemoveAll(existing => existing.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            WriteFile(file, config);
+        }
+
+        private static ExternalCreatureConfigFile ReadFile(string file)
+            => File.Exists(file) ? JsonSerializer.Deserialize<ExternalCreatureConfigFile>(File.ReadAllText(file), JsonOptions) ?? new() : new();
+
+        private static void WriteFile(string file, ExternalCreatureConfigFile config)
+        {
+            Directory.CreateDirectory(GetFolderPath());
+            File.WriteAllText(file, JsonSerializer.Serialize(config, WriteOptions));
+        }
+
         internal static void Initialize()
         {
             GVarConditions.Changed += Refresh;
@@ -76,9 +132,19 @@ namespace Drova_Modding_API.Systems.Spawning
         /// </summary>
         internal static void SpawnConfiguredCreatures()
         {
-            DefinitionsById.Clear();
             SpawnedById.Clear();
             DeadGuids.Clear();
+            Reload();
+        }
+
+        /// <summary>
+        /// Reads the placement files again and spawns what is new, in the running world. Creatures that already stand
+        /// there stay as they are; a changed entry applies on the next world load.
+        /// </summary>
+        public static void Reload()
+        {
+            DefinitionsById.Clear();
+            SourceFiles.Clear();
             string folder = GetFolderPath();
             Directory.CreateDirectory(folder);
 
@@ -92,6 +158,7 @@ namespace Drova_Modding_API.Systems.Spawning
                         if (!string.IsNullOrWhiteSpace(definition.Id))
                         {
                             DefinitionsById[definition.Id] = definition;
+                            SourceFiles[definition.Id] = file;
                         }
                     }
                 }

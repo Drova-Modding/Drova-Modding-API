@@ -25,7 +25,7 @@ namespace Drova_Modding_API.Systems.Editor
 
         internal void Update()
         {
-            if (Input.GetMouseButtonDown(0))
+            if (EditorInput.GetMouseButtonDown(0))
             {
                 CastRayFromMouse();
             }
@@ -36,7 +36,7 @@ namespace Drova_Modding_API.Systems.Editor
         {
             if (!_camera) _camera = Camera.main;
             if (!_camera) return;
-            Vector3 mousePosition = _camera.ScreenToWorldPoint(Input.mousePosition);
+            Vector3 mousePosition = _camera.ScreenToWorldPoint(EditorInput.MousePosition);
             Vector2 mousePosition2D = new(mousePosition.x, mousePosition.y);
 
             int hitCount = Physics2D.RaycastNonAlloc(mousePosition2D, Vector2.down, _hits, 10f);

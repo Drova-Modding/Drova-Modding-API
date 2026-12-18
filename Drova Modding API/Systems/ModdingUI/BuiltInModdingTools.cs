@@ -37,7 +37,11 @@ namespace Drova_Modding_API.Systems.ModdingUI
             {
                 IsAvailable = InWorld
             });
-            ModdingTools.Register(new ModdingTool("reload_content", "Reload Content", "Re-read items, texts and map layouts.", ReloadContent));
+            ModdingTools.Register(new ModdingTool("creature_placer", "Creature Placer", "Place persistent creatures and monsters, saved as JSON.", CreaturePlacerWindow.Toggle)
+            {
+                IsAvailable = InWorld
+            });
+            ModdingTools.Register(new ModdingTool("reload_content", "Reload Content", "Re-read items, texts, map layouts and creatures.", ReloadContent));
             ModdingTools.Register(new ModdingTool("network_stats", "Network Stats", "Co-op ping, throughput and dropped packets.", NetworkStatsView.Toggle));
             ModdingTools.Register(new ModdingTool("content_folder", "Open Content Folder", "Quests, NPCs, dialogues, placements and texts as files.",
                 () => Process.Start("explorer.exe", Utils.SavePath)));
@@ -50,7 +54,8 @@ namespace Drova_Modding_API.Systems.ModdingUI
             LocalizationAccess.CreateLocalizationEntriesFromFolder();
             CustomItemSystem.Reload();
             MapLayoutSystem.Reload();
-            ToastAccess.Show($"Reloaded {CustomItemSystem.Items.Count} item(s), the texts and {MapLayoutSystem.Objects.Count} map prop(s).");
+            if (InWorld()) ExternalCreaturePlacementSystem.Reload();
+            ToastAccess.Show($"Reloaded {CustomItemSystem.Items.Count} item(s), the texts, {MapLayoutSystem.Objects.Count} map prop(s) and {ExternalCreaturePlacementSystem.Definitions.Count} creature(s).");
         }
 
         /// <summary>

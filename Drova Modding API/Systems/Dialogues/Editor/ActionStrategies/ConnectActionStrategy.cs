@@ -1,3 +1,4 @@
+using Drova_Modding_API.Systems.Editor;
 using Il2CppNodeCanvas.Framework;
 using UnityEngine;
 
@@ -66,7 +67,7 @@ namespace Drova_Modding_API.Systems.Dialogues.Editor.ActionStrategies
 
             GraphEditorManager editorManager = context.Manager;
             // Read mouse in raw screen space to avoid GUI.matrix transformed coordinates.
-            Vector2 mouseScreen = Input.mousePosition;
+            Vector2 mouseScreen = EditorInput.MousePosition;
             mouseScreen.y = Screen.height - mouseScreen.y;
             Vector2 mousePosition = editorManager.ScreenToGraph(mouseScreen);
             Vector2 nodeCenter = selection.Position + (selection.NodeSize / 2);
