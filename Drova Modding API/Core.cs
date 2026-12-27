@@ -2,11 +2,13 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 using Drova_Modding_API.Access;
 using Drova_Modding_API.GlobalFields;
+using Drova_Modding_API.Patches;
 using Drova_Modding_API.Register;
 using Drova_Modding_API.Systems;
 using Drova_Modding_API.Systems.GlobalVars;
 using Drova_Modding_API.Systems.Dialogues.Store;
 using Drova_Modding_API.Systems.Routines.Store;
+using Drova_Modding_API.Systems.Loot;
 using Drova_Modding_API.Systems.ModdingUI;
 using Drova_Modding_API.Systems.Items;
 using Drova_Modding_API.Systems.MapEditor;
@@ -21,7 +23,7 @@ using Drova_Modding_API.Systems.Networking.Diagnostics;
 using UnityEngine.InputSystem;
 #endif
 
-[assembly: MelonInfo(typeof(Drova_Modding_API.Core), "Drova Modding API", "0.10.0", "Drova Modding")]
+[assembly: MelonInfo(typeof(Drova_Modding_API.Core), "Drova Modding API", "0.11.0", "Drova Modding")]
 [assembly: MelonGame("Just2D", "Drova")]
 [assembly: VerifyLoaderVersion(0, 7, 3, true)]
 [assembly: MelonPriority(-1)]
@@ -43,6 +45,12 @@ namespace Drova_Modding_API
         private readonly InputAction _consoleAction = new("Console", InputActionType.Button, "<Keyboard>/backquote");
 #endif
 
+        /// <summary>MelonLoader creates every melon before it applies the patches of the first one.</summary>
+        static Core()
+        {
+            StubSafeDetours.Install();
+        }
+
         /// <inheritdoc/>
         public override void OnInitializeMelon()
         {
@@ -55,6 +63,10 @@ namespace Drova_Modding_API
 #endif
             SystemInit.RegisterStores();
             GameEvents.Initialize(HarmonyInstance);
+            LootAccess.Initialize(HarmonyInstance);
+            AutoLoot.Initialize();
+            InventoryAccess.Initialize(HarmonyInstance);
+            InventorySearchBox.Initialize();
             WorldIndexAccess.Initialize();
             QuestSystem.Initialize(HarmonyInstance);
             MapStamps.Initialize(HarmonyInstance);
@@ -173,6 +185,7 @@ namespace Drova_Modding_API
             GVarConditions.Tick();
             Systems.Routines.RoutineSystem.Tick();
             MapLayoutSystem.Tick();
+            AutoLoot.Tick();
             NetworkSystem.Poll();
 #if DEBUG
             Systems.Testing.TestAgent.Update();

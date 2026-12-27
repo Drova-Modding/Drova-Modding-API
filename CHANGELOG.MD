@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.11.0 - 2026-12-27]
+### Added
+- `ActorBuff`: `MoveSpeedFactor`, `AttackSpeedFactor`, `HealthPoints`, `DamagePoints`, `ArmorFactor`, `MagicResistanceFactor`, `ExperiencePoints` and `ExperienceFactor`. Set them with an object initialiser, the constructor is unchanged.
+- `SpawnTracker`: keeps spawned creatures and lazy actors together, buffs them once they are loaded, tells when all of them were killed and removes them. `OnBuffed` reports each buff, for co-op mods.
+- `EncounterEvent`: override `EndsWhenBeaten` to end the event once every enemy is dead and leave the bodies to be looted, and `NextBuff` to buff the creatures. `Tracker` holds what was spawned.
+- `AutoLoot`: quick loot, automatic pickup, looting bodies in passing, the range and the lowest rarity to take. Everything is off until a mod turns it on. Automatic looting never opens a chest and never takes anything the game counts as theft.
+- `LootAccess`: finds the loot in the player's reach without allocating, takes it, and lets your mod decide with a filter which items are taken.
+- `InventoryAccess`: a filter of your mod decides which items the inventory shows. `IsSearchBoxShown` gives the inventory a search box. It is off unless a mod turns it on.
+- Dev build: `Hooking` warns about tiny game methods that crash the game when they run behind a hook.
+
+### Fixed
+- The game no longer crashes now and then at startup with "Internal CLR error (0x80131506)" while a mod sets up its hooks. This could happen with any mod.
+- The release version stopped halfway through its startup since 0.10.0: custom quests did not load, changed keybindings were not saved, and `WorldIndexAccess` did not work. The Dev version was fine.
+- No more `NullReferenceException` in `SetSaveGameRouteIndexPatch` when the player leaves while an NPC is still loading. The NPC's routine could stop at that step.
+- `ActorSpawnAccess.TryDespawn`: an enemy removed in the middle of a fight no longer leaves the player in combat, and one removed while it is still loading no longer stays in the world.
+- Keybindings in the modded options can be reached and changed with a controller.
+- `new ActorBuff()` changes nothing. It set every factor to 0, which left the actor with 1 health and no damage.
+- `HealthPresetModule`: NPCs, including the bandits of `BanditCreator`, have 1.5 times their health in the Insane modes, as documented. They kept the normal value.
+
 ## [0.10.0 - 2026-12-18]
 ### Added
 - `BanditCreator.CreateThiefLazy`: a bandit that does not attack and runs off with the loot it was given. Killed, it yields the loot. Co-op builds the same thief, loot included, on every machine.

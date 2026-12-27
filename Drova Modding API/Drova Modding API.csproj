@@ -8,8 +8,8 @@
         <IsPackable>false</IsPackable>
         <!-- Binding identity baked into every mod ever compiled against the API. Frozen; bump Version instead. -->
         <AssemblyVersion>1.0.0.0</AssemblyVersion>
-        <Version>0.10.0</Version>
-        <FileVersion>0.10.0.0</FileVersion>
+        <Version>0.11.0</Version>
+        <FileVersion>0.11.0.0</FileVersion>
         <NeutralLanguage>en-US</NeutralLanguage>
         <AssemblyName>Drova_Modding_API</AssemblyName>
     </PropertyGroup>
@@ -402,6 +402,12 @@
         <Reference Include="0Harmony">
             <HintPath>C:\Program Files (x86)\Steam\steamapps\common\Drova - Forsaken Kin\MelonLoader\net6\0Harmony.dll</HintPath>
         </Reference>
+        <Reference Include="MonoMod.RuntimeDetour">
+            <HintPath>C:\Program Files (x86)\Steam\steamapps\common\Drova - Forsaken Kin\MelonLoader\net6\MonoMod.RuntimeDetour.dll</HintPath>
+        </Reference>
+        <Reference Include="Iced">
+            <HintPath>C:\Program Files (x86)\Steam\steamapps\common\Drova - Forsaken Kin\MelonLoader\net6\Iced.dll</HintPath>
+        </Reference>
         <Reference Include="Il2CppInterop.Runtime">
             <HintPath>C:\Program Files (x86)\Steam\steamapps\common\Drova - Forsaken Kin\MelonLoader\net6\Il2CppInterop.Runtime.dll</HintPath>
         </Reference>
@@ -420,16 +426,14 @@
         <RepositoryUrl>https://github.com/Drova-Modding/Drova-Modding-API</RepositoryUrl>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(Configuration)'=='Debug'">
-        <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
-    </PropertyGroup>
-
-    <PropertyGroup Condition="'$(Configuration)'=='Release'">
-        <CheckForOverflowUnderflow>True</CheckForOverflowUnderflow>
-    </PropertyGroup>
-
     <ItemGroup>
         <Compile Include="Access\AbilityDataAccess.cs" />
+        <Compile Include="Access\InventoryAccess.cs" />
+        <Compile Include="Access\LootAccess.cs" />
+        <Compile Include="Systems\Loot\AutoLoot.cs" />
+        <Compile Include="Systems\ModdingUI\InventorySearchBox.cs" />
+        <Compile Include="Systems\OwnedFilters.cs" />
+        <Compile Include="Access\LootKind.cs" />
         <Compile Include="Access\ModContentAccess.cs" />
         <Compile Include="Access\ActorBuffAccess.cs"/>
         <Compile Include="Access\ActorSpawnAccess.cs"/>
@@ -504,6 +508,7 @@
         <Compile Include="Patches\SaveBBParametersToSavegameIndexPatch.cs" />
         <Compile Include="Patches\SaveGameHandlerPatch.cs" />
         <Compile Include="Patches\SetSaveGameRouteIndexPatch.cs" />
+        <Compile Include="Patches\StubSafeDetours.cs" />
         <Compile Include="Register\InputActionRegister.cs" />
         <Compile Include="Systems\AreaNameSystem.cs" />
         <Compile Include="Systems\Audio\DefaultAudioHandler.cs" />
@@ -590,6 +595,7 @@
         <Compile Include="Systems\Spawning\LazyActorSaveData.cs" />
         <Compile Include="Systems\SaveGame\SaveGameSystem.cs" />
         <Compile Include="Systems\Spawning\ActorWorldLocator.cs" />
+        <Compile Include="Systems\Spawning\SpawnTracker.cs" />
         <Compile Include="Systems\Spawning\LazyActorCreator.cs" />
         <Compile Include="Systems\Spawning\Modules\FlowPresetModule.cs" />
         <Compile Include="Systems\Spawning\Modules\HealthPresetModule.cs" />
