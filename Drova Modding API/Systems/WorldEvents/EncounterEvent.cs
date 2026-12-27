@@ -22,7 +22,12 @@ namespace Drova_Modding_API.Systems.WorldEvents
         /// The locator to get a random position to spawn
         /// </summary>
         protected readonly ActorWorldLocator WorldLocator = new();
-        private readonly List<GameObject> _spawnedEncounters = [];
+
+        /// <summary>
+        /// The spawned creatures. What a derived event adds itself counts and leaves with them.
+        /// </summary>
+        protected readonly SpawnTracker Tracker = new();
+
         /// <summary>
         /// For possible AssetReferenceGameObjects and the int is for the amount to spawn
         /// </summary>
@@ -33,7 +38,14 @@ namespace Drova_Modding_API.Systems.WorldEvents
         protected readonly int SelfEndInSecond = selfEndInSecond;
         private object? _melonCoroutineToken;
         private bool _isRunning;
+        private bool _isBeaten;
         private int _run;
+
+        /// <summary>
+        /// Whether the event ends as soon as everything in <see cref="Tracker"/> was killed. The bodies then stay to be looted.
+        /// Off by default: the event runs until its time is up, and the bodies leave with it.
+        /// </summary>
+        protected virtual bool EndsWhenBeaten => false;
 
         /// <summary>
         /// Called when the event starts. Checks if the player is alive and not teleporting.
@@ -54,6 +66,9 @@ namespace Drova_Modding_API.Systems.WorldEvents
         public virtual void StartEvent()
         {
             _isRunning = true;
+
+            // Forgets what vanished with the last world, which would never count as killed.
+            Tracker.HasAny();
             if (!PlayerAccess.TryGetPlayer(out Actor? player))
             {
                 if (WorldEventSystemManager.Instance != null) WorldEventSystemManager.Instance.EndEvent();
@@ -93,7 +108,7 @@ namespace Drova_Modding_API.Systems.WorldEvents
                         yield break;
                     }
 
-                    _spawnedEncounters.Add(spawned);
+                    Tracker.Add(spawned, NextBuff(encounter.Key));
 
                     // A creature spawned at runtime has no identity a co-op peer can resolve, so it is announced with its asset.
                     if (spawned != null)
@@ -107,6 +122,15 @@ namespace Drova_Modding_API.Systems.WorldEvents
         }
 
         /// <summary>
+        /// The buff for the instance of <paramref name="assetReference"/> that was just spawned. Called once for each, before
+        /// <see cref="OnEncounterSpawned"/>.
+        /// </summary>
+        protected virtual ActorBuff? NextBuff(AssetReferenceGameObject assetReference)
+        {
+            return null;
+        }
+
+        /// <summary>
         /// Called when an encounter is spawned. Can be used to modify the spawned object.
         /// </summary>
         /// <param name="spawnedObject">The spawned GameObject</param>
@@ -116,21 +140,35 @@ namespace Drova_Modding_API.Systems.WorldEvents
         {
         }
 
-        /**
-         * Coroutine to end the event after a certain amount of time as safety.
-         */
+        /// <summary>
+        /// Coroutine that ends the event when its time is up, or earlier with <see cref="EndsWhenBeaten"/>.
+        /// </summary>
         protected virtual IEnumerator SelfEnd()
         {
-            yield return new WaitForSeconds(SelfEndInSecond);
-            if (_isRunning)
+            // A world that is left does not end its event, so this may outlive the run it belongs to.
+            int run = _run;
+            float deadline = Time.time + SelfEndInSecond;
+            bool isBeaten = false;
+            while (!isBeaten && Time.time < deadline)
             {
-                if (WorldEventSystemManager.Instance != null) WorldEventSystemManager.Instance.EndEvent();
+                yield return SpawnTracker.RefreshWait;
+                if (run != _run) yield break;
+                isBeaten = Tracker.Refresh() && EndsWhenBeaten;
             }
+
+            WorldEventSystemManager manager = WorldEventSystemManager.Instance;
+            if (manager == null || manager.CurrentEvent != this)
+            {
+                Tracker.DespawnAll();
+                yield break;
+            }
+            _isBeaten = isBeaten;
+            manager.EndEvent();
         }
 
-        /**
-         * Called when the event ends and removes all the spawned encounters.
-         */
+        /// <summary>
+        /// Called when the event ends. Removes everything in <see cref="Tracker"/>, except for the bodies of a beaten event.
+        /// </summary>
         public virtual void EndEvent()
         {
             if (!_isRunning)
@@ -143,14 +181,11 @@ namespace Drova_Modding_API.Systems.WorldEvents
             {
                 MelonCoroutines.Stop(_melonCoroutineToken);
             }
-            foreach (GameObject encounter in _spawnedEncounters)
-            {
-                if (encounter != null)
-                {
-                    Object.Destroy(encounter);
-                }
-            }
-            _spawnedEncounters.Clear();
+
+            if (_isBeaten) Tracker.ReleaseBodies();
+            else Tracker.DespawnAll();
+            _isBeaten = false;
+
             if (WorldEventSystemManager.Instance != null) WorldEventSystemManager.Instance.EndEvent();
         }
     }

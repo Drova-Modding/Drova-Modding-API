@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using Drova_Modding_API.Systems.Spawning;
 using Drova_Modding_API.Systems.Spawning.Templates;
@@ -176,8 +177,24 @@ namespace Drova_Modding_API.Access
         {
             if (lazyActor == null || lazyActor.IsDestroyed) return false;
 
+            // The game goes on loading without the handle, and the body would stay.
+            if (lazyActor.IsLoading)
+            {
+                MelonCoroutines.Start(DespawnOnceLoaded(lazyActor));
+                return true;
+            }
+
             try
             {
+                // Ends the fight while the body is still whole. Unloaded in the middle of it, the game fails halfway and leaves
+                // the player in combat.
+                Actor body = lazyActor.Actor;
+                if (body != null)
+                {
+                    body.AIModule.StopAI();
+                    body.gameObject.SetActive(false);
+                }
+
                 // Unload is async and reads the handle's transform, so the handle must not be destroyed immediately.
                 lazyActor.Unload();
 
@@ -189,6 +206,12 @@ namespace Drova_Modding_API.Access
                 MelonLogger.Error("[Spawn] could not despawn a lazy actor: " + e);
                 return false;
             }
+        }
+
+        private static IEnumerator DespawnOnceLoaded(LazyActor lazyActor)
+        {
+            while (lazyActor != null && lazyActor.IsLoading) yield return null;
+            TryDespawn(lazyActor);
         }
 
         /// <summary>

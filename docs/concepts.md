@@ -88,6 +88,9 @@ A few things that will bite you if you don't know them:
   patches it cleanly, but nothing calls it. Apply hooks through `Hooking.TryPrefix`/`TryPostfix` (one failing
   target does not take the others down), exercise the feature, then check `Hooking.NeverFired()` or
   `Hooking.FiredCounts()`. Patch the private funnel the public method calls instead.
+- **A tiny method can crash behind a hook:** if the machine code of a game method starts with a short jump, as in
+  `if (flag) DoIt();`, the hook runs the original with a wrong jump target. The Dev build of the API warns about such a method in
+  the log. Hook it only with a prefix that calls `DoIt()` itself and always returns `false`.
 
 ## Naming you'll see a lot
 

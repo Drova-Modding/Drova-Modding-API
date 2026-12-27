@@ -119,6 +119,9 @@ namespace Drova_Modding_API.Systems.ModdingUI
                 new LocalizationAccess.LocalizationEntry("ToastSeconds", "Anzeigedauer (Sekunden)", Il2CppCustomFramework.Localization.LocalizationDB.ELanguage.de),
                 new LocalizationAccess.LocalizationEntry("ToastSeconds", "Time on screen (seconds)", Il2CppCustomFramework.Localization.LocalizationDB.ELanguage.en),
                 new LocalizationAccess.LocalizationEntry("ToastSeconds", "Durée d'affichage (secondes)", Il2CppCustomFramework.Localization.LocalizationDB.ELanguage.fr),
+                new LocalizationAccess.LocalizationEntry("InventorySearchHint", "Suchen...", Il2CppCustomFramework.Localization.LocalizationDB.ELanguage.de),
+                new LocalizationAccess.LocalizationEntry("InventorySearchHint", "Search...", Il2CppCustomFramework.Localization.LocalizationDB.ELanguage.en),
+                new LocalizationAccess.LocalizationEntry("InventorySearchHint", "Rechercher...", Il2CppCustomFramework.Localization.LocalizationDB.ELanguage.fr),
                 ], "ModdingUI");
         }
 

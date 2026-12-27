@@ -1,0 +1,29 @@
+# ActorSpawnAccess.TryDespawn in game: a bandit removed in the middle of a fight leaves the player out of combat, and one
+# removed while it is still loading does not turn up later.
+# Debug build only. Needs samples/QuestShowcase, whose hunter is made from the same template and counts as one here.
+#
+# dotnet run --project tools/Drova.TestRunner -c Debug -- tests/scenarios/despawn.scn
+
+launch C
+C wait ready=1 timeout=240
+C wait saves=separate timeout=5
+C load 5 0
+C wait world=1 timeout=240
+C wait worldready=1 timeout=60
+C invincible on
+C tp -2050,-5240
+C expect incombat == 0 timeout=10
+
+C bandit SwordShield 60 0
+C expect incombat == 1 timeout=30
+C expect objects Template_Human_NPC == 2
+sleep 3
+C despawn
+C expect incombat == 0 timeout=3
+C expect objects Template_Human_NPC == 1 timeout=3
+
+C bandit SwordShield 60 0
+C despawn
+sleep 4
+C expect objects Template_Human_NPC == 1
+C expect incombat == 0

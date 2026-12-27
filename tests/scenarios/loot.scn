@@ -1,0 +1,70 @@
+# LootAccess and InventoryAccess in game: looking for loot allocates nothing, a pickup is taken in passing, a stolen
+# one is not, and the search box a mod asked for hides items and keeps the game's keys quiet while it is used.
+# Debug build only.
+#
+# dotnet run --project tools/Drova.TestRunner -c Debug -- tests/scenarios/loot.scn
+
+launch C
+C wait ready=1 timeout=240
+C wait saves=separate timeout=5
+C load 5 0
+C wait world=1 timeout=240
+C wait worldready=1 timeout=60
+C invincible on
+C explorer off
+
+# Nothing is on until a mod asks for it.
+C expect loot contains "quick=False pickups=False bodies=False rarity=Common"
+
+# The first call may still load something.
+C lootbench
+C expect lootbench contains "net=0 game=0" timeout=10
+
+# A plant beside the path, picked up without a key press.
+C tp -2254,-5133
+C expect loot contains "pickup=Pickup_Misc_Material_Povage" timeout=15
+sleep 1
+C expect inventory item_povage == none
+C loot 0 1 0
+C expect inventory item_povage contains "item_povage:1" timeout=5
+
+# The beer in the tavern belongs to somebody. The hero starts with one.
+C tp -1660,-4789
+sleep 3
+C expect inventory item_beer contains "item_beer:1"
+C expect loot contains "pickup=none"
+
+# Common loot stays with a filter for legendary items.
+C loot 0 1 0 4
+C tp -2276,-5090
+sleep 2
+C expect inventory item_povage contains "item_povage:1"
+C loot 0 0 0
+
+# A lone plant 85 away is out of the player's own reach, but not out of the range a mod sets.
+C tp -2211,-6024
+C expect interactables Povage 100 contains "Povage" timeout=15
+C loot 0 1 0
+sleep 1
+C expect inventory item_povage contains "item_povage:1"
+C loot 0 1 0 0 60
+sleep 1
+C expect inventory item_povage contains "item_povage:1"
+C loot 0 1 0 0 100
+C expect inventory item_povage contains "item_povage:2" timeout=5
+C expect state contains "pos=-2211,-6024"
+C loot 0 0 0
+
+# No search box until a mod asks for it.
+C gamemenu Inventory
+sleep 1
+C expect objects DrovaModdingApi == 0
+C gamemenu
+C searchbox on
+C gamemenu Inventory
+C expect typein DrovaModdingApi contains "gamekeys=1" timeout=5
+C typein DrovaModdingApi arrow
+C expect typein DrovaModdingApi contains "gamekeys=0" timeout=5
+C expect modkeys == 0
+C gamemenu
+C expect modkeys == 1 timeout=5

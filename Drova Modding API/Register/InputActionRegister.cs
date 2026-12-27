@@ -155,6 +155,8 @@ namespace Drova_Modding_API.Register
             }
         }
 
+        internal bool AreGameplayActionsEnabled => _gameplayMap.enabled;
+
         internal void EnableGameplayActions()
         {
             _gameplayMap.Enable();

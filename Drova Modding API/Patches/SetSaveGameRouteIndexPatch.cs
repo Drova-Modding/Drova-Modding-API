@@ -9,13 +9,10 @@ namespace Drova_Modding_API.Patches
     {
         static bool Prefix(SetSavegameRoutineIndex __instance)
         {
-            var guid = __instance._actor.GetValue().GetActor().GetGuidString();
-            if (NoSaveGuidRegistry.IsRegistered(guid))
-            {
-                __instance.EndAction(true);
-                return false;
-            }
-            return true;
+            if (!NoSaveGuidRegistry.IsExcluded(__instance._actor)) return true;
+
+            __instance.EndAction(true);
+            return false;
         }
     }
 }
