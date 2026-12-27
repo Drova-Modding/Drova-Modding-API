@@ -1,3 +1,4 @@
+using Drova_Modding_API.Access;
 using Il2CppDrova;
 using Il2CppDrova.InventorySystem;
 
@@ -31,14 +32,17 @@ namespace Drova_Modding_API.Systems.Spawning.Modules
             var health = context.GetComponentInChildren<Health>();
             if (health == null) return;
 
+            int insaneHealth = (int)MathF.Round(_health * 1.5f);
             health._maxHealth = _health;
-            health._maxHealthInsane = (int)MathF.Round(_health * 1.5f);
+            health._maxHealthInsane = insaneHealth;
             
             var inventory = context.GetComponentInChildren<Inventory_StartupEquipSettings>();
             if (inventory == null) return;
 
             var equipPreset = EquipPresetHelper.GetOrCreatePreset(inventory);
-            equipPreset._health = _health;
+
+            // The game sets the maximum health from the preset last, in every mode.
+            equipPreset._health = DifficultyAccess.IsInsaneMode() ? insaneHealth : _health;
         }
     }
 }

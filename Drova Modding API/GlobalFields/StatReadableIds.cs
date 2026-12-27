@@ -47,6 +47,7 @@ namespace Drova_Modding_API.GlobalFields
             public const string AmmoCostChance = "Stat_Ammo_CostChance";
             public const string CriticalChance = "Stat_CritChance";
             public const string PhysicalDamageFactor = "Stat_DamageFactor_Physical";
+            public const string ActionSpeed = "Stat_ActionSpeed";
         }
 
         public static class Movement

@@ -2,14 +2,25 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 using Drova_Modding_API.Access;
+using Drova_Modding_API.Systems.Loot;
 using Drova_Modding_API.Systems.Morphing;
 using Drova_Modding_API.Systems.Spawning;
 using Drova_Modding_API.Systems.Spawning.Templates;
+using Drova_Modding_API.GlobalFields;
+using Il2CppCustomFramework.InputHandling;
 using Il2CppDrova;
+using Il2CppDrova.ABI;
 using Il2CppDrova.ActorActions;
+using Il2CppDrova.GUI;
+using Il2CppDrova.InteractionSystem;
+using Il2CppDrova.Items;
 using Il2CppDrova.Utilities.LazyLoading;
+using Il2CppInterop.Runtime;
+using Il2CppTMPro;
 using MelonLoader;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace Drova_Modding_API.Systems.Testing
 {
@@ -35,6 +46,7 @@ namespace Drova_Modding_API.Systems.Testing
 
         /// <summary>The experience <c>xp mark</c> remembered.</summary>
         private static int _experienceMark;
+        private static LazyActor? _lastBandit;
 
         private static readonly List<string> ActionLog = new();
         private static (IntPtr Instance, int Usage, int Combo) _loggedInstance;
@@ -148,16 +160,25 @@ namespace Drova_Modding_API.Systems.Testing
         }
 
         /// <summary>
-        /// <c>bandit &lt;loadout&gt; [dx dy]</c>: a Normal <see cref="BanditCreator"/> bandit with that loadout (its enum name, such as
+        /// <c>bandit &lt;loadout&gt; [dx dy [boost]]</c>: a Normal <see cref="BanditCreator"/> bandit with that loadout (its enum name, such as
         /// <c>SpearNet</c>) that far from the player, 200 east by default, sent at the player. Answers its guid.
         /// </summary>
-        private static string SpawnBandit(string loadout, float dx, float dy)
+        private static string SpawnBandit(string loadout, float dx, float dy, bool isBuffed)
         {
             if (!PlayerAccess.TryGetPlayer(out Actor? player)) throw new InvalidOperationException("no player yet");
 
             LazyActor bandit = BanditCreator.CreateLazy(loadout, player.GetFeetPosition() + new Vector2(dx, dy), BanditDifficulty.Normal);
             EnemyAccess.MakeAggressiveGroup([bandit], 1600f, player);
+            _lastBandit = bandit;
+            if (isBuffed) MelonCoroutines.Start(BuffWhenLoaded(bandit));
             return bandit.GUID;
+        }
+
+        private static IEnumerator BuffWhenLoaded(LazyActor bandit)
+        {
+            SpawnTracker tracker = new();
+            tracker.Add(bandit, new ActorBuff(HealthFactor: 1.5f, DamageFactor: 2f, Armor: 40, MagicResistance: 30) { ExperienceFactor = 3f });
+            while (!bandit.IsDestroyed && !tracker.Refresh()) yield return SpawnTracker.RefreshWait;
         }
 
         private static IEnumerator SpawnWhenLoaded(string guid, Vector2 position)
@@ -359,6 +380,135 @@ namespace Drova_Modding_API.Systems.Testing
             if (part == "cur") return Format(health.CurHealth);
             if (part == "max") return Format(health.MaxHealth);
             return Format(health.CurHealth) + "/" + Format(health.MaxHealth) + (health.IsDead ? " dead" : string.Empty);
+        }
+
+        /// <summary>
+        /// <c>stats &lt;me|guid|name&gt;</c>: maximum health, resistances, damage bonus (points and factor), speeds and the damage of
+        /// each attack of its items as "name=amount+type". The attack damage is before the actor's own bonus. An attack that grows with
+        /// strength or mind ends in "*strength" or "*mind" and how strongly it does.
+        /// </summary>
+        private static string ActorStats(string target)
+        {
+            Actor actor = ResolveActor(target);
+            AttributeStats stats = actor.GetStats();
+            if (!DamageAccess.TryGetPhysicalDamageType(out DamageStatDesc? physical) || !DamageAccess.TryGetMagicalDamageType(out DamageStatDesc? magical))
+            {
+                throw new InvalidOperationException("no damage types yet");
+            }
+
+            string Value(GenericStatDesc? type) => type != null ? Format(stats.GetGenericStat(type).GetFloatValue()) : "-";
+            GenericStatDesc? attackSpeed = Resources.FindObjectsOfTypeAll<GenericStatDesc>().FirstOrDefault(stat => stat.name == StatReadableIds.Combat.ActionSpeed);
+            ActorSpeedData speed = actor.GetMovementModule()._speedData;
+
+            string Amplifier(DamageStatDesc type) => Value(type.RelatedDamageFactor != null ? type.RelatedDamageFactor.RelatedAmplifier : null);
+            DifficultyAccess.TryGetGameMode(out GameMode mode);
+            Il2CppDrova.Items.Stats.StatContainer container = GlobalStatsSettings.GetStatContainer();
+
+            SortedSet<string> hits = new(StringComparer.Ordinal);
+            foreach (Actor.ActionModule.ActionDefinition action in actor.GetActionModule()._defaultActions)
+            {
+                AddActionHits(action.ActionPrefab, hits, new HashSet<IntPtr>());
+            }
+            foreach (ActorEquipSlot slot in actor.GetEquipmentModule().AllItemSlotsRef)
+            {
+                AddItemHits(slot.GetItemOnSlot(), hits);
+            }
+            foreach (Il2CppDrova.Items.ItemStack stack in actor.GetInventory().InventoryItems)
+            {
+                AddItemHits(stack.Item, hits);
+            }
+
+            return $"name={actor.name.Replace(" ", "_")} health={Format(actor.GetHealth().MaxHealth)} armor={Value(physical.RelatedResistanceType)} magicres={Value(magical.RelatedResistanceType)}"
+                + $" physical={Value(physical)}x{Value(physical.RelatedDamageFactor)} magical={Value(magical)}x{Value(magical.RelatedDamageFactor)}"
+                + $" move={Value(actor.GetMovementModule().GetMovementSpeedStat())} attack={Value(attackSpeed)} run={Format(speed.NormalRunSpeed)} combat={Format(speed.CombatSpeedFactor)}"
+                + $" calc={physical.GetDmgCalc()},{magical.GetDmgCalc()} amplifier={Amplifier(physical)},{Amplifier(magical)} mode={mode} strength={Value(container.StrengthStat)}*{Format(container.StrengthGlobalScalingMultiplyer)} mind={Value(container.MindStat)}*{Format(container.MindGlobalScalingMultiplyer)}"
+                + $" dex={Value(container.DexStat)} crit={Value(container.CritChanceStat)} exp={stats.ExpOnDead} hits={(hits.Count == 0 ? "none" : string.Join(";", hits))}";
+        }
+
+        private static void AddItemHits(Il2CppDrova.Items.Item? item, SortedSet<string> hits)
+        {
+            if (item == null) return;
+
+            foreach (Il2CppDrova.Items.ItemBhvr_ABase behaviour in item.ItemBehaviours)
+            {
+                if (behaviour == null) continue;
+
+                AddActionHits(behaviour.TryCast<Il2CppDrova.Items.ItemBhvr_ActorAction_FromPrefab>()?.ActionPrefab, hits, new HashSet<IntPtr>());
+
+                Il2CppDrova.Items.ItemBhvr_EquipEffect_ActionBinding? binding = behaviour.TryCast<Il2CppDrova.Items.ItemBhvr_EquipEffect_ActionBinding>();
+                if (binding == null) continue;
+                foreach (Il2CppDrova.Items.ItemBhvr_EquipEffect_ActionBinding.ActionDefinition action in binding._actions) AddActionHits(action.ActionPrefab, hits, new HashSet<IntPtr>());
+            }
+        }
+
+        /// <summary>The attack's own hits and those of its combo steps, which are separate actions and can lead back to the first.</summary>
+        private static void AddActionHits(AA_ABase? action, SortedSet<string> hits, HashSet<IntPtr> seen)
+        {
+            if (action == null || !seen.Add(action.Pointer)) return;
+
+            foreach (MonoBehaviour part in action.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                AddActionHits(part.TryCast<AA_Atk_BhvrChanges>()?._comboPrefab, hits, seen);
+
+                AA_Trigger_Ability? charged = part.TryCast<AA_Trigger_Ability>();
+                if (charged != null)
+                {
+                    // Its GetAbilities throws on an empty charge level.
+                    foreach (ABI_Ability level in charged._chargeLevels) AddHit(level, hits);
+                    continue;
+                }
+
+                Il2CppSystem.Collections.Generic.IEnumerable<ABI_Ability>? abilities = part.TryCast<IActorAbility>()?.GetAbilities();
+                if (abilities == null) continue;
+                foreach (ABI_Ability ability in new Il2CppSystem.Collections.Generic.List<ABI_Ability>(abilities)) AddHit(ability, hits);
+            }
+        }
+
+        private static void AddHit(ABI_Ability? ability, SortedSet<string> hits)
+        {
+            string damage = ability != null ? Damage(ability) : string.Empty;
+            if (damage.Length > 0) hits.Add(ability!.name.Replace(" ", "_") + "=" + damage);
+        }
+
+        /// <summary>
+        /// <c>gamemode &lt;Default|Insane_Classic|...&gt;</c>: puts the loaded savegame into that mode. Bodies that spawn afterwards use its values.
+        /// </summary>
+        private static string SetGameMode(string name)
+        {
+            if (!Enum.TryParse(name, true, out GameMode mode)) throw new InvalidOperationException("no game mode " + name);
+
+            Il2Cpp.SavegameDataExtensions.SetGameMode(Il2CppDrova.Saveables.Savegame.Current.Data, mode);
+            DifficultyAccess.TryGetGameMode(out GameMode current);
+            return "mode=" + current;
+        }
+
+        /// <summary>What an ability deals to the player: its own list for that when it has one, the general one otherwise.</summary>
+        private static string Damage(ABI_Ability ability)
+        {
+            foreach (string key in new[] { "Dmg_Properties_NPCs", "Dmg_Properties" })
+            {
+                if (!AbilityDataAccess.TryGet(ability, key, out ABIBaseData? data)) continue;
+
+                Il2CppSystem.Collections.Generic.List<ABI_Ability.DamageInfo>? list = data.GetValue()?.TryCast<Il2CppSystem.Collections.Generic.List<ABI_Ability.DamageInfo>>();
+                if (list == null || list.Count == 0) continue;
+
+                List<string> parts = new();
+                foreach (ABI_Ability.DamageInfo damage in list)
+                {
+                    parts.Add(Format(damage.Value) + (damage.DamageStat != null ? damage.DamageStat.name : "?"));
+                }
+                return string.Join("+", parts) + Scaling(ability, "Dmg_ScaleWithStrength", "*strength") + Scaling(ability, "Dmg_ScaleWithMind", "*mind");
+            }
+            return string.Empty;
+        }
+
+        private static string Scaling(ABI_Ability ability, string key, string label)
+        {
+            if (!AbilityDataAccess.TryGet(ability, key, out ABIBaseData? data) || !AbilityDataAccess.TryGetBool(data, out bool isScaled) || !isScaled) return string.Empty;
+
+            float strength = 1f;
+            if (AbilityDataAccess.TryGet(ability, key + "_Mult", out ABIBaseData? multiplier)) AbilityDataAccess.TryGetFloat(multiplier, out strength);
+            return label + Format(strength);
         }
 
         /// <summary><c>effects &lt;me|guid|name&gt;</c>: the status effects on that body, by name, or "none".</summary>
@@ -738,7 +888,7 @@ namespace Drova_Modding_API.Systems.Testing
 
         /// <summary>
         /// <c>worldevent</c>: the running global and regional events and the registered global ones. <c>worldevent start &lt;name&gt;</c>:
-        /// starts the global event named like that, ending a running one. <c>worldevent region &lt;Region,Region,...&gt;</c>: starts the
+        /// starts the global event named like that, ending a running one. <c>worldevent stop</c>: ends it. <c>worldevent region &lt;Region,Region,...&gt;</c>: starts the
         /// first of those regions' events that survives its start (a pool's skip roll ends it at once).
         /// </summary>
         private static string WorldEvent(string[] parts)
@@ -757,6 +907,12 @@ namespace Drova_Modding_API.Systems.Testing
 
                 // StartEvent declines quietly (player dead or teleporting); a scenario must not read that as a start.
                 return manager.CurrentEvent == picked ? "started " + picked : throw new InvalidOperationException(picked + " did not start");
+            }
+
+            if (op == "stop")
+            {
+                manager.EndEvent();
+                return "stopped";
             }
 
             if (op == "region")
@@ -780,6 +936,212 @@ namespace Drova_Modding_API.Systems.Testing
             RegionAccess.GetCurrentRegions(here);
             return "here=" + string.Join(",", here) + " current=" + (manager.CurrentEvent?.ToString() ?? "none") + " global=" + string.Join(",", WorldEvents.WorldEventSystemManager.WorldEvents)
                 + " regional=" + string.Join(",", manager.RegionalEvents.Where(e => e.IsRunning).Select(e => e.Region));
+        }
+
+        /// <summary>
+        /// <c>loot &lt;quick 0|1&gt; &lt;pickups 0|1&gt; &lt;bodies 0|1&gt; [rarity] [range]</c>: sets <see cref="AutoLoot"/>.
+        /// Without arguments: the nearest loot the player may take.
+        /// </summary>
+        private static string LootOptions(string[] parts)
+        {
+            if (parts.Length > 3)
+            {
+                Item.ItemRarity rarity = parts.Length > 4 ? (Item.ItemRarity)Int(parts, 4) : Item.ItemRarity.Common;
+                AutoLoot.IsQuickLootOn = parts[1] == "1";
+                AutoLoot.TakesPickups = parts[2] == "1";
+                AutoLoot.LootsBodies = parts[3] == "1";
+                AutoLoot.LowestRarity = rarity;
+                AutoLoot.Range = parts.Length > 5 ? Float(parts, 5) : null;
+                return "set";
+            }
+
+            string pickup = LootAccess.TryFindNearest(LootKind.Pickup, out InteractableTrigger? near, AutoLoot.Range) ? near.transform.parent.name : "none";
+            string body = LootAccess.TryFindNearest(LootKind.Body, out near, AutoLoot.Range) ? near.transform.parent.name : "none";
+            return $"pickup={pickup} body={body} known={LootAccess.KnownCount} " +
+                $"quick={AutoLoot.IsQuickLootOn} pickups={AutoLoot.TakesPickups} bodies={AutoLoot.LootsBodies} rarity={AutoLoot.LowestRarity} range={AutoLoot.Range}";
+        }
+
+        /// <summary><c>gamemenu [Inventory|Journal|Talents|Abilities|Map]</c>: opens the game menu there, or closes it.</summary>
+        private static string GameMenu(string? category)
+        {
+            GUI_Window_GameMenu menu = GUIGameHandler.TryGet().GetPlayerGamePanel();
+            if (category == null)
+            {
+                menu.CloseWindow();
+                return "closed";
+            }
+
+            if (!menu.IsWindowOpen) menu.ShowWindow();
+            menu.ChangePanel((int)Enum.Parse<GUI_Window_GameMenu.ECategories>(category, ignoreCase: true));
+            return "open " + category;
+        }
+
+        /// <summary><c>scroll &lt;0..1&gt;</c>: scrolls every visible list, 1 is the top.</summary>
+        private static string Scroll(float position)
+        {
+            // A list scrolls back to its selected row.
+            EventSystem.current.SetSelectedGameObject(null);
+            int count = 0;
+            foreach (ScrollRect list in UnityEngine.Object.FindObjectsOfType<ScrollRect>())
+            {
+                list.verticalNormalizedPosition = position;
+                count++;
+            }
+            return count.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// <c>pad &lt;up|down|left|right|submit|cancel|next|prev|look&gt;</c>: sends the selected UI element what the game's input
+        /// module sends it for a gamepad. <c>next</c> and <c>prev</c> are the shoulder buttons, which change the tab.
+        /// Answers what is selected afterwards. <c>pad connect</c> adds a gamepad for the actions of mods, <c>pad press
+        /// &lt;control&gt;</c> presses and releases a button of it, <c>pad rows</c> lists what each row of the open tab selects.
+        /// </summary>
+        private static string Pad(string button, string control)
+        {
+            if (button == "connect")
+            {
+                UnityEngine.InputSystem.InputSystem.AddDevice("Gamepad");
+                return "gamepad=" + (UnityEngine.InputSystem.Gamepad.current != null ? 1 : 0);
+            }
+            if (button == "press")
+            {
+                UnityEngine.InputSystem.InputControl pressed = UnityEngine.InputSystem.Gamepad.current[control];
+                UnityEngine.InputSystem.InputControlExtensions.QueueValueChange(pressed.Cast<UnityEngine.InputSystem.InputControl<float>>(), 1f);
+                UnityEngine.InputSystem.InputControlExtensions.QueueValueChange(pressed.Cast<UnityEngine.InputSystem.InputControl<float>>(), 0f, Time.realtimeSinceStartupAsDouble + 0.1);
+                return "pressed " + pressed.path;
+            }
+            if (button == "rows")
+            {
+                return string.Join(";", UnityEngine.Object.FindObjectsOfType<Il2CppDrova.GUI.Options.GUI_OptionsRow>().Select(row =>
+                {
+                    Selectable selectable = row.GetSelectable();
+                    string title = row._optionsName != null ? row._optionsName.text : "-";
+                    return selectable == null ? $"{title}=none"
+                        : $"{title}={selectable.transform.parent.name}/{selectable.name},active={(selectable.isActiveAndEnabled ? 1 : 0)},interactable={(selectable.interactable ? 1 : 0)}";
+                }));
+            }
+
+            EventSystem events = EventSystem.current;
+            GameObject selected = events.currentSelectedGameObject;
+            if (button is "next" or "prev")
+            {
+                Il2CppDrova.GUI.GUI_Window_ATabManager tabs = UnityEngine.Object.FindObjectsOfType<Il2CppDrova.GUI.GUI_Window_ATabManager>()
+                    .FirstOrDefault(window => window.IsWindowOpen) ?? throw new InvalidOperationException("no window with tabs is open");
+                tabs.ChangeSelectedPanel(tabs._currentPanelIndex, button == "next" ? 1 : -1);
+                return "tab " + tabs._currentPanelIndex;
+            }
+            if (button != "look" && selected == null) throw new InvalidOperationException("nothing is selected");
+
+            if (button == "submit") ExecuteEvents.Execute(selected, new BaseEventData(events), ExecuteEvents.submitHandler);
+            else if (button == "cancel") ExecuteEvents.Execute(selected, new BaseEventData(events), ExecuteEvents.cancelHandler);
+            else if (button != "look")
+            {
+                MoveDirection direction = Enum.Parse<MoveDirection>(button, true);
+                Vector2 vector = direction switch
+                {
+                    MoveDirection.Up => Vector2.up,
+                    MoveDirection.Down => Vector2.down,
+                    MoveDirection.Left => Vector2.left,
+                    _ => Vector2.right
+                };
+                ExecuteEvents.Execute(selected, new AxisEventData(events) { moveDir = direction, moveVector = vector }, ExecuteEvents.moveHandler);
+            }
+            return DescribeSelected(events.currentSelectedGameObject);
+        }
+
+        private static string DescribeSelected(GameObject? selected)
+        {
+            if (selected == null) return "selected=none";
+
+            Il2CppDrova.GUI.Options.GUI_OptionsRow row = selected.GetComponentInParent<Il2CppDrova.GUI.Options.GUI_OptionsRow>(true);
+            string title = row != null && row._optionsName != null ? row._optionsName.text : "-";
+            string value = selected.TryGetComponent(out Slider slider) ? Format(slider.value)
+                : selected.TryGetComponent(out TMP_Dropdown dropdown) ? dropdown.captionText.text
+                : selected.TryGetComponent(out Toggle toggle) ? toggle.isOn.ToString()
+                : selected.GetComponentInChildren<TextMeshProUGUI>() is { } label && label != null ? label.text : "-";
+
+            ScrollRect list = selected.GetComponentInParent<ScrollRect>();
+            string visible = "-";
+            if (list != null && list.viewport != null)
+            {
+                Vector3 local = list.viewport.InverseTransformPoint(selected.transform.position);
+                visible = list.viewport.rect.yMin <= local.y && local.y <= list.viewport.rect.yMax ? "1" : "0";
+            }
+            return $"selected={selected.transform.parent.name}/{selected.name} row=[{title}] value=[{value}] visible={visible}";
+        }
+
+        /// <summary>
+        /// <c>explorer on|off</c>: shows or hides UnityExplorer. While it is shown the game cannot select any UI element.
+        /// </summary>
+        private static string ShowExplorer(bool isShown)
+        {
+            // Reflection, since the API must not depend on a developer tool.
+            Type manager = Type.GetType("UnityExplorer.UI.UIManager, UnityExplorer.ML.IL2CPP.CoreCLR")
+                ?? throw new InvalidOperationException("UnityExplorer is not installed");
+            manager.GetProperty("ShowMenu")!.SetValue(null, isShown);
+            return isShown ? "shown" : "hidden";
+        }
+
+        /// <summary>
+        /// <c>typein &lt;name frag&gt; [text]</c>: selects an active text field and replaces its text, as typing would. Without a
+        /// text it only tells the state of the field and whether the game listens to its keys.
+        /// </summary>
+        private static string TypeIn(string fragment, string text)
+        {
+            TMP_InputField field = UnityEngine.Object.FindObjectsOfType<TMP_InputField>()
+                .FirstOrDefault(found => found.name.Contains(fragment, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("no active text field named like " + fragment);
+            if (text.Length > 0)
+            {
+                field.Select();
+                field.ActivateInputField();
+                field.text = text;
+            }
+            GameObject selected = EventSystem.current.currentSelectedGameObject;
+            return $"text={field.text} focused={(field.isFocused ? 1 : 0)} gamekeys={(InputSystem.CanHandleButtons() ? 1 : 0)} " +
+                $"selected={(selected != null ? selected.name : "none")}";
+        }
+
+        /// <summary><c>uitree &lt;name frag&gt; [depth]</c>: an active UI object with its children, their sizes and positions.</summary>
+        private static string UiTree(string fragment, int depth)
+        {
+            RectTransform root = UnityEngine.Object.FindObjectsOfType<RectTransform>()
+                .FirstOrDefault(rect => rect.name.Contains(fragment, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("no active UI object named like " + fragment);
+            StringBuilder text = new();
+            Append(root, 0);
+            return text.ToString();
+
+            void Append(RectTransform rect, int level)
+            {
+                Vector2 size = rect.rect.size;
+                Vector3 position = rect.position;
+                text.Append(level).Append(' ').Append(rect.name).Append($" {size.x:0}x{size.y:0}@{position.x:0},{position.y:0};");
+                for (int index = 0; level < depth && index < rect.childCount && text.Length < 8000; index++)
+                {
+                    RectTransform? child = rect.GetChild(index).TryCast<RectTransform>();
+                    if (child != null && child.gameObject.activeInHierarchy) Append(child, level + 1);
+                }
+            }
+        }
+
+        /// <summary>What 1000 searches for loot allocate, on the heap of .NET and on that of the game. Stand where no loot is in reach.</summary>
+        private static string LootBench()
+        {
+            LootAccess.TryFindNearest(LootKind.Pickup, out _);
+            LootAccess.TryFindNearest(LootKind.Body, out _);
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            long managed = GC.GetAllocatedBytesForCurrentThread();
+            long game = IL2CPP.il2cpp_gc_get_used_size();
+            bool isFound = false;
+            for (int run = 0; run < 1000; run++)
+            {
+                isFound |= LootAccess.TryFindNearest(LootKind.Pickup, out _) | LootAccess.TryFindNearest(LootKind.Body, out _);
+            }
+            watch.Stop();
+            managed = GC.GetAllocatedBytesForCurrentThread() - managed;
+            game = IL2CPP.il2cpp_gc_get_used_size() - game;
+            return $"net={managed} game={game} us={watch.Elapsed.TotalMilliseconds:0.0} known={LootAccess.KnownCount} found={(isFound ? 1 : 0)}";
         }
 
         /// <summary>

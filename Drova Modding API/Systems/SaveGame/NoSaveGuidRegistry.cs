@@ -1,3 +1,6 @@
+using Il2CppDrova.AI.Logic;
+using Il2CppNodeCanvas.Framework;
+
 namespace Drova_Modding_API.Systems.SaveGame
 {
     /// <summary>
@@ -31,6 +34,16 @@ namespace Drova_Modding_API.Systems.SaveGame
         public static bool IsRegistered(string guid)
         {
             return !string.IsNullOrEmpty(guid) && Guids.Contains(guid);
+        }
+
+        /// <summary>
+        /// Whether a routine must neither load nor save its index. A routine can start before its NPC has set the actor, and
+        /// the game's own method would fail on that.
+        /// </summary>
+        internal static bool IsExcluded(BBParameter<IAIActorFactory> actor)
+        {
+            IAIActor? aiActor = actor?.GetValue()?.GetActor();
+            return aiActor == null || IsRegistered(aiActor.GetGuidString());
         }
 
         /// <summary>

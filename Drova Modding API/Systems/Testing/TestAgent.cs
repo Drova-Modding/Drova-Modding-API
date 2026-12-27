@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Drova_Modding_API.Access;
+using Drova_Modding_API.Register;
 using Drova_Modding_API.GlobalFields;
 using Drova_Modding_API.Systems.MapEditor;
 using Il2CppDrova;
@@ -351,11 +352,24 @@ namespace Drova_Modding_API.Systems.Testing
                 case "morph": return Morph(parts.Length > 1 ? parts[1] : string.Empty);
                 case "xp": return Experience(parts.Length > 1 ? parts[1] : string.Empty);
                 case "spawn": return Spawn(Arg(parts, 1), parts.Length > 2 ? Float(parts, 2) : 80f, parts.Length > 3 ? Float(parts, 3) : 0f);
-                case "bandit": return SpawnBandit(Arg(parts, 1), parts.Length > 2 ? Float(parts, 2) : 200f, parts.Length > 3 ? Float(parts, 3) : 0f);
+                case "bandit": return SpawnBandit(Arg(parts, 1), parts.Length > 2 ? Float(parts, 2) : 200f, parts.Length > 3 ? Float(parts, 3) : 0f, parts.Length > 4);
+                case "despawn": return ActorSpawnAccess.TryDespawn(_lastBandit) ? "despawned" : throw new InvalidOperationException("no bandit to despawn");
                 case "equip": return Equip(Arg(parts, 1));
                 case "unequip": return Unequip();
                 case "itemsearch": return ItemSearch(Arg(parts, 1));
                 case "health": return ActorHealth(Arg(parts, 1), parts.Length > 2 ? parts[2] : string.Empty);
+                case "stats": return ActorStats(Arg(parts, 1));
+                case "gamemenu": return GameMenu(parts.Length > 1 ? parts[1] : null);
+                case "loot": return LootOptions(parts);
+                case "modkeys": return InputActionRegister.Instance.AreGameplayActionsEnabled ? "1" : "0";
+                case "scroll": return Scroll(Float(parts, 1));
+                case "explorer": return ShowExplorer(Arg(parts, 1) == "on");
+                case "searchbox": InventoryAccess.IsSearchBoxShown = Arg(parts, 1) == "on"; return "set";
+                case "pad": return Pad(Arg(parts, 1), parts.Length > 2 ? parts[2] : string.Empty);
+                case "typein": return TypeIn(Arg(parts, 1), string.Join(' ', parts.Skip(2)));
+                case "uitree": return UiTree(Arg(parts, 1), parts.Length > 2 ? Int(parts, 2) : 3);
+                case "lootbench": return LootBench();
+                case "gamemode": return SetGameMode(Arg(parts, 1));
                 case "effects": return Effects(Arg(parts, 1));
                 case "talents": return Talents(Arg(parts, 1), parts.Length > 2 ? parts[2] : string.Empty);
                 case "talent": return Talent(Arg(parts, 1), parts.Length > 2 ? parts[2] : string.Empty);
@@ -390,6 +404,7 @@ namespace Drova_Modding_API.Systems.Testing
                     (Access.ProviderAccess.GetSceneGameHandler() ?? throw new InvalidOperationException("no scene handler")).LoadMainMenuScene();
                     return "leaving";
                 case "worldevent": return WorldEvent(parts);
+                case "incombat": return PlayerAccess.GetPlayer()!.AIModule.IsInCombat() ? "1" : "0";
 
                 // "minigames on|off": the game's minigames (lockpicking, fishing) played, or skipped as the agent sets them.
                 case "minigames":

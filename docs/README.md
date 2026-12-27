@@ -38,6 +38,7 @@ All examples are C# for the IL2CPP build and run from your `MelonMod` subclass u
 | [Difficulty](./systems/difficulty.md)     | Read the savegame's game mode (Classic, Insane, …) and insane/permadeath checks.             |
 | [Damage](./systems/damage.md)             | Damage or heal an actor through the game's own health calculation.                           |
 | [Actor Buffs](./systems/actor-buffs.md)   | Buff an actor's health, damage and resistances, and find the nearest enemy of a player.      |
+| [Looting and inventory filter](./systems/looting.md)| Find and take loot around the player, and decide which items the inventory shows.            |
 | [Status Effects](./systems/status-effects.md) | Apply food, potion and other status effects by GUID, and make an actor bleed.            |
 
 ### NPCs & spawning

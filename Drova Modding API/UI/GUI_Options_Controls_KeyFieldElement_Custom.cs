@@ -1,12 +1,13 @@
 using Drova_Modding_API.Register;
+using Il2CppDrova;
 using Il2CppDrova.GUI;
+using Il2CppDrova.GUI.Options;
 using Il2CppInterop.Runtime.Attributes;
 using Il2CppTMPro;
 using MelonLoader;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
 using static UnityEngine.InputSystem.InputActionRebindingExtensions;
 
 namespace Drova_Modding_API.UI
@@ -14,7 +15,7 @@ namespace Drova_Modding_API.UI
     /**
      * This class is used to create a custom keybinding element for the option menu.
      */
-    [RegisterTypeInIl2CppWithInterfaces(typeof(ISelectHandler), typeof(ISubmitHandler))]
+    [RegisterTypeInIl2Cpp]
     public class GUI_Options_Controls_KeyFieldElement_Custom(IntPtr ptr) : MonoBehaviour(ptr)
     {
         Button _keybindingButton;
@@ -98,6 +99,24 @@ namespace Drova_Modding_API.UI
             {
                 RemoveGamepad();
             }
+            else return;
+
+            SelectActiveButton();
+            GUI_OptionPanel_Generic panel = GetComponentInParent<GUI_OptionPanel_Generic>(true);
+            if (panel != null && panel._rows != null) panel.SetupNavigations();
+        }
+
+        /// <summary>
+        /// Tells the row which button a controller reaches. An action without a gamepad binding still offers its key.
+        /// </summary>
+        [HideFromIl2Cpp]
+        private void SelectActiveButton()
+        {
+            GUI_OptionsRow row = GetComponent<GUI_OptionsRow>();
+            if (row == null) return;
+
+            bool hasGamepadBinding = _controllerButton.gameObject.activeSelf && _controllerButton.interactable;
+            row._selectable = hasGamepadBinding ? _controllerButton : _keybindingButton;
         }
 
         [HideFromIl2Cpp]
@@ -151,6 +170,7 @@ namespace Drova_Modding_API.UI
                 RemoveGamepad();
             }
             InitKeyboard();
+            SelectActiveButton();
         }
 
         [HideFromIl2Cpp]
@@ -238,38 +258,6 @@ namespace Drova_Modding_API.UI
             RebindingOperation operation = _rebindOperation;
             _rebindOperation = null;
             operation.Cancel();
-        }
-
-        /// <summary>
-        /// Selects the row's active button, so controller navigation highlights it as Drova's own rows do.
-        /// </summary>
-        public void OnSelect(BaseEventData eventData)
-        {
-            if (Gamepad.current == null) return;
-
-            if (_controllerButton != null && _controllerButton.gameObject.activeInHierarchy)
-            {
-                _controllerButton.Select();
-            }
-            else if (_keybindingButton != null && _keybindingButton.gameObject.activeInHierarchy)
-            {
-                _keybindingButton.Select();
-            }
-        }
-
-        /// <summary>
-        /// Starts rebinding the button of the active device.
-        /// </summary>
-        public void OnSubmit(BaseEventData eventData)
-        {
-            if (Gamepad.current != null)
-            {
-                RegisterListenController();
-            }
-            else
-            {
-                RegisterListen();
-            }
         }
     }
 }

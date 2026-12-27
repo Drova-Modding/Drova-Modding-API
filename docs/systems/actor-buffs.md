@@ -14,8 +14,8 @@ using Il2CppDrova;
 if (PlayerAccess.TryGetPlayer(out Actor? player)
     && EnemyAccess.TryFindNearest(player, 400f, null, out Actor? enemy))
 {
-    // Double health and damage, plus 8 armor and 8 magic resistance.
-    ActorBuffAccess.TryApply(enemy, new ActorBuff(2f, 2f, 8, 8));
+    // Double health and damage, plus 8 armor and 8 magic resistance, and 20% faster attacks.
+    ActorBuffAccess.TryApply(enemy, new ActorBuff(2f, 2f, 8, 8) { AttackSpeedFactor = 1.2f });
 }
 ```
 
@@ -27,6 +27,10 @@ if (PlayerAccess.TryGetPlayer(out Actor? player)
 | `HealthFactor`                                                                  | Multiplies max health, then heals to full.                                                                  |
 | `DamageFactor`                                                                  | Multiplies all damage the actor deals: melee, ranged and spells.                                            |
 | `Armor` / `MagicResistance`                                                     | Flat points added to physical / magical resistance. 10 points block about a quarter of a hit, 25 about 40%. |
+| `HealthPoints` / `DamagePoints`                                                 | Flat maximum health / flat damage per hit. All points are added before the factors multiply.                |
+| `ArmorFactor` / `MagicResistanceFactor`                                         | Multiply the resistance, the flat points included. 0 stays 0.                                               |
+| `MoveSpeedFactor` / `AttackSpeedFactor`                                         | Multiply the movement speed / the speed of all attacks.                                                     |
+| `ExperiencePoints` / `ExperienceFactor`                                         | Raise the experience for killing the actor.                                                                 |
 | `ActorBuffAccess.TryApply(actor, buff)`                                         | Applies the buff.                                                                                           |
 | `EnemyAccess.TryFindNearest(player, radius, filter, out enemy)`                 | Closest hostile actor within `radius`. `filter` is an optional extra condition.                             |
 | `EnemyAccess.MakeAggressive(actor, range)`                                      | The actor notices enemies from `range` away and chases them that far. Territorial and teasing actors attack at once. |

@@ -145,6 +145,8 @@ namespace Drova_Modding_API.Systems.Routines.Editor
                 throw new InvalidOperationException("the NPC runs no routine");
             }
 
+            if (string.IsNullOrEmpty(running.PlaceKey)) throw new InvalidOperationException("the routine has just started and has no place yet");
+
             RoutineOverride routineOverride = GetOverride(actor, actorGuid);
             RoutinePlaceEdit? edit = routineOverride.PlaceEdits.FirstOrDefault(candidate => candidate.PlaceKey == running.PlaceKey);
             if (edit == null)

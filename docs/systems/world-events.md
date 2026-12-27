@@ -52,6 +52,24 @@ if (mgr != null)
 }
 ```
 
+### Spawn enemies and end the event once they are dead
+
+`EncounterEvent` spawns creatures around the player and removes them when its time is up. Override `EndsWhenBeaten` to end it
+as soon as every enemy was killed. The bodies then stay for four minutes to be looted.
+
+```csharp
+public sealed class BoarRush() : EncounterEvent(new() { [AddressableAccess.Creatures.Boar] = 4 })
+{
+    protected override bool EndsWhenBeaten => true;
+
+    // Optional: called once for each spawned creature.
+    protected override ActorBuff? NextBuff(AssetReferenceGameObject asset) => new ActorBuff { HealthFactor = 1.5f };
+}
+```
+
+Enemies you spawn yourself count too once you add them to `Tracker`. Without an `EncounterEvent`, use a `SpawnTracker` of your
+own and call `Refresh()` every `SpawnTracker.RefreshWait`: it returns true once all of them were killed.
+
 ### Make an event trigger when the player enters a region
 
 Subclass `ARegionalEvent` with the [region](./area-region.md) to watch:

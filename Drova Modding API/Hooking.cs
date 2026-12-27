@@ -1,6 +1,12 @@
 using System.Reflection;
 using HarmonyLib;
 using MelonLoader;
+#if DEBUG
+using System.Runtime.InteropServices;
+using Iced.Intel;
+using Il2CppInterop.Common;
+using Il2CppInterop.Runtime.Runtime;
+#endif
 
 namespace Drova_Modding_API
 {
@@ -10,6 +16,11 @@ namespace Drova_Modding_API
     /// </summary>
     public static class Hooking
     {
+#if DEBUG
+        /// <summary>How many bytes at the start of a game method the native detour replaces with its jump.</summary>
+        private const int DetourBytes = 6;
+
+#endif
         private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic
             | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
@@ -154,6 +165,14 @@ namespace Drova_Modding_API
                     return false;
                 }
 
+#if DEBUG
+                if (StartsWithShortJump(target))
+                {
+                    MelonLogger.Warning("[Hooking] " + label + " is too short to run behind a hook and would crash the game. " +
+                        "Only hook it with a prefix that does its work and always returns false.");
+                }
+#endif
+
                 HarmonyMethod wrapped = new(patch);
                 if (asPrefix)
                 {
@@ -183,6 +202,45 @@ namespace Drova_Modding_API
                 return false;
             }
         }
+
+#if DEBUG
+        /// <summary>
+        /// Whether a short jump stands among the bytes the detour replaces. The detour runs a copy of them for the original, and
+        /// such a jump has a wrong target there. Only tiny methods start like that.
+        /// </summary>
+        private static unsafe bool StartsWithShortJump(MethodBase target)
+        {
+            try
+            {
+                FieldInfo? field = Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(target);
+                IntPtr methodInfo = field == null ? IntPtr.Zero : (IntPtr)field.GetValue(null)!;
+                IntPtr body = methodInfo == IntPtr.Zero ? IntPtr.Zero : UnityVersionHandler.Wrap((Il2CppMethodInfo*)methodInfo).MethodPointer;
+                if (body == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                // Room for an instruction of the maximum length that begins on the last replaced byte.
+                byte[] code = new byte[DetourBytes + 14];
+                Marshal.Copy(body, code, 0, code.Length);
+                Decoder decoder = Decoder.Create(64, new ByteArrayCodeReader(code));
+                while (decoder.IP < DetourBytes)
+                {
+                    Instruction instruction = decoder.Decode();
+                    if (instruction.Length == 2 && instruction.FlowControl is (FlowControl.ConditionalBranch or FlowControl.UnconditionalBranch))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            catch (Exception e)
+            {
+                MelonLogger.Warning("[Hooking] could not read the native start of " + target.Name + ": " + e.Message);
+                return false;
+            }
+        }
+#endif
 
         /// <summary>
         /// How often each hook applied through this class has fired, by label.

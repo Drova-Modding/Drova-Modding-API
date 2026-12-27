@@ -33,7 +33,7 @@ A expect routine newaction Routine_$olaf WaitTask contains "actions="
 A expect routine info $olaf contains "tree=Routine_$olaf" timeout=30
 
 # Edit a point of Olaf's existing place: live, and he walks there. The new spot is away from all of his places.
-A routine move $olaf 0 -1350 -4430
+A expect routine move $olaf 0 -1350 -4430 == ok timeout=15
 A expect routine info $olaf contains "points=-1350;-4430"
 A expect routine dist $olaf 0 >= 120
 A expect routine dist $olaf 0 <= 40 timeout=90
